@@ -6,6 +6,7 @@ using Realities.Unity.InputHandling;
 using Realities.Unity.Visuals;
 using Realities.Unity.World;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Realities.Unity.Duel
 {
@@ -38,6 +39,7 @@ namespace Realities.Unity.Duel
 
         private CardInstance _selectedHandCard;
         private FieldSlot? _selectedFieldSlot;
+        private int _selectedAttackerActiveIndex = -1;
         private CardInstance _hoveredCard;
         private BoardTile3DView _hoveredTile;
         private BattlePosition _summonPosition = BattlePosition.FaceUpAttack;
@@ -54,9 +56,17 @@ namespace Realities.Unity.Duel
         {
             get { return _selectedFieldSlot; }
         }
+        public int SelectedAttackerActiveIndex
+        {
+            get { return _selectedAttackerActiveIndex; }
+        }
         public CardInstance HoveredCard
         {
             get { return _hoveredCard; }
+        }
+        public BoardTile3DView HoveredTile
+        {
+            get { return _hoveredTile; }
         }
         public IReadOnlyList<FieldSlot> SelectedTributes
         {
@@ -98,11 +108,17 @@ namespace Realities.Unity.Duel
             RefreshHighlights();
         }
 
+        public void SelectAttackerActiveIndex(int activeIndex)
+        {
+            _selectedAttackerActiveIndex = activeIndex;
+            RefreshHighlights();
+        }
+
         public void ToggleSummonPosition()
         {
             _summonPosition =
                 _summonPosition == BattlePosition.FaceUpAttack
-                    ? BattlePosition.FaceDownDefense
+                    ? BattlePosition.FaceUpDefense
                     : BattlePosition.FaceUpAttack;
         }
 
@@ -155,6 +171,7 @@ namespace Realities.Unity.Duel
         private void HandleDuelRestarted()
         {
             ClearSelection();
+            _selectedAttackerActiveIndex = -1;
             ClearAllCardViews();
             BindEngine(_session.Engine);
         }
@@ -182,75 +199,127 @@ namespace Realities.Unity.Duel
             _tableRoot.SetParent(transform, false);
             var y = SecretHideoutBuilder.TableSurfaceY + 0.022f;
 
-            // Player slots (near side: -Z)
-            CreateTile(PlayerId.PlayerOne, FieldSlot.Active, new Vector3(0f, y, -0.17f), "ATTIVA");
+            float[] benchXs = { -0.405f, -0.135f, 0.135f, 0.405f };
+
+            // PlayerOne (near side: -Z)
             CreateTile(
                 PlayerId.PlayerOne,
-                FieldSlot.Bench(0),
-                new Vector3(-0.34f, y, -0.46f),
-                "PANCH. 1"
+                FieldSlot.Active(0),
+                new Vector3(-0.16f, y, -0.22f),
+                "ATTIVA 1"
             );
             CreateTile(
                 PlayerId.PlayerOne,
-                FieldSlot.Bench(1),
-                new Vector3(0f, y, -0.46f),
-                "PANCH. 2"
+                FieldSlot.Active(1),
+                new Vector3(0.16f, y, -0.22f),
+                "ATTIVA 2"
+            );
+            for (var b = 0; b < 4; b++)
+            {
+                CreateTile(
+                    PlayerId.PlayerOne,
+                    FieldSlot.Bench(b),
+                    new Vector3(benchXs[b], y, -0.61f),
+                    "PANCH. " + (b + 1)
+                );
+            }
+
+            // PlayerTwo (far side: +Z)
+            CreateTile(
+                PlayerId.PlayerTwo,
+                FieldSlot.Active(0),
+                new Vector3(-0.16f, y, 0.22f),
+                "ATTIVA 1 AI"
             );
             CreateTile(
-                PlayerId.PlayerOne,
-                FieldSlot.Bench(2),
-                new Vector3(0.34f, y, -0.46f),
-                "PANCH. 3"
+                PlayerId.PlayerTwo,
+                FieldSlot.Active(1),
+                new Vector3(0.16f, y, 0.22f),
+                "ATTIVA 2 AI"
+            );
+            for (var b = 0; b < 4; b++)
+            {
+                CreateTile(
+                    PlayerId.PlayerTwo,
+                    FieldSlot.Bench(b),
+                    new Vector3(benchXs[b], y, 0.61f),
+                    "PANCH. " + (b + 1)
+                );
+            }
+
+            // Field & Trap decorative zone pedestals
+            CreateZonePad(
+                "PlayerFieldPad",
+                new Vector3(-0.77f, y - 0.008f, -0.22f),
+                0.23f,
+                0.26f,
+                new Color(0.16f, 0.56f, 0.44f),
+                "CAMPO"
+            );
+            CreateZonePad(
+                "EnemyFieldPad",
+                new Vector3(0.77f, y - 0.008f, 0.22f),
+                0.23f,
+                0.26f,
+                new Color(0.16f, 0.56f, 0.44f),
+                "CAMPO AI"
             );
 
-            // Opponent slots (far side: +Z)
-            CreateTile(
-                PlayerId.PlayerTwo,
-                FieldSlot.Active,
-                new Vector3(0f, y, 0.17f),
-                "ATTIVA AI"
+            CreateZonePad(
+                "PlayerTrapPad_0",
+                new Vector3(-0.88f, y - 0.008f, -0.575f),
+                0.175f,
+                0.21f,
+                new Color(0.68f, 0.18f, 0.44f),
+                "TRAP 1"
             );
-            CreateTile(
-                PlayerId.PlayerTwo,
-                FieldSlot.Bench(0),
-                new Vector3(-0.34f, y, 0.46f),
-                "PANCH. 1"
+            CreateZonePad(
+                "PlayerTrapPad_1",
+                new Vector3(-0.66f, y - 0.008f, -0.575f),
+                0.175f,
+                0.21f,
+                new Color(0.68f, 0.18f, 0.44f),
+                "TRAP 2"
             );
-            CreateTile(
-                PlayerId.PlayerTwo,
-                FieldSlot.Bench(1),
-                new Vector3(0f, y, 0.46f),
-                "PANCH. 2"
+            CreateZonePad(
+                "EnemyTrapPad_0",
+                new Vector3(0.66f, y - 0.008f, 0.575f),
+                0.175f,
+                0.21f,
+                new Color(0.68f, 0.18f, 0.44f),
+                "TRAP 1"
             );
-            CreateTile(
-                PlayerId.PlayerTwo,
-                FieldSlot.Bench(2),
-                new Vector3(0.34f, y, 0.46f),
-                "PANCH. 3"
+            CreateZonePad(
+                "EnemyTrapPad_1",
+                new Vector3(0.88f, y - 0.008f, 0.575f),
+                0.175f,
+                0.21f,
+                new Color(0.68f, 0.18f, 0.44f),
+                "TRAP 2"
             );
 
-            // Rounded beveled deck & graveyard stacks on table margins.
+            // Deck & Graveyard stacks cleanly on outer table margins
             _playerDeckStack = CreateCardStack(
                 "PlayerDeckStack",
-                new Vector3(0.72f, y, -0.34f),
+                new Vector3(0.95f, y, -0.54f),
                 true,
                 PlayerId.PlayerOne
             );
             _playerGraveStack = CreateCardStack(
                 "PlayerGraveStack",
-                new Vector3(-0.72f, y, -0.34f),
+                new Vector3(0.70f, y, -0.54f),
                 false,
                 PlayerId.PlayerOne
             );
             _opponentDeckStack = CreateCardStack(
                 "OpponentDeckStack",
-                new Vector3(-0.72f, y, 0.34f),
+                new Vector3(-0.95f, y, 0.54f),
                 true,
                 PlayerId.PlayerTwo
             );
             _opponentGraveStack = CreateCardStack(
                 "OpponentGraveStack",
-                new Vector3(0.72f, y, 0.34f),
+                new Vector3(-0.70f, y, 0.54f),
                 false,
                 PlayerId.PlayerTwo
             );
@@ -269,6 +338,45 @@ namespace Realities.Unity.Duel
             _tiles[TileKey(owner, slot)] = view;
         }
 
+        private void CreateZonePad(
+            string goName,
+            Vector3 worldPos,
+            float width,
+            float depth,
+            Color rimColor,
+            string label
+        )
+        {
+            var go = new GameObject(goName);
+            go.transform.SetParent(_tableRoot, false);
+            go.transform.position = worldPos;
+            go.AddComponent<MeshFilter>().sharedMesh = ProceduralMeshBuilder.GetChamferedTileMesh(
+                width,
+                depth,
+                0.014f,
+                0.022f
+            );
+            go.AddComponent<MeshRenderer>().material = BonelliMaterialFactory.CreateInkedMaterial(
+                rimColor,
+                0.002f,
+                0.16f,
+                rimColor * 0.14f,
+                0.35f
+            );
+
+            var textGo = new GameObject("PadLabel");
+            textGo.transform.SetParent(go.transform, false);
+            textGo.transform.localPosition = new Vector3(0f, 0.011f, -depth * 0.36f);
+            textGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var mesh = textGo.AddComponent<TextMesh>();
+            mesh.text = label;
+            mesh.fontSize = 64;
+            mesh.characterSize = 0.0026f;
+            mesh.anchor = TextAnchor.MiddleCenter;
+            mesh.alignment = TextAlignment.Center;
+            mesh.color = new Color(0.96f, 0.92f, 0.84f, 0.88f);
+        }
+
         private GameObject CreateCardStack(
             string name,
             Vector3 worldPos,
@@ -280,7 +388,7 @@ namespace Realities.Unity.Duel
             go.transform.SetParent(_tableRoot, false);
             go.transform.position = worldPos;
 
-            var mesh = ProceduralMeshBuilder.GetBeveledBoxMesh(0.21f, 0.08f, 0.294f, 0.014f);
+            var mesh = ProceduralMeshBuilder.GetBeveledBoxMesh(0.185f, 0.08f, 0.258f, 0.012f);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().material = isDeck
                 ? BonelliMaterialFactory.CreateInkedMaterial(
@@ -301,14 +409,14 @@ namespace Realities.Unity.Duel
                 topFace.transform.localPosition = new Vector3(0f, 0.042f, 0f);
                 topFace.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 topFace.AddComponent<MeshFilter>().sharedMesh =
-                    ProceduralMeshBuilder.GetRoundedCardFaceMesh(0.204f, 0.288f, 0.014f, 5);
+                    ProceduralMeshBuilder.GetRoundedCardFaceMesh(0.180f, 0.252f, 0.012f, 5);
                 topFace.AddComponent<MeshRenderer>().material =
                     BonelliMaterialFactory.CreateCardFaceMaterial(
                         ComicCardArtGenerator.GetBackTexture()
                     );
 
                 var col = go.AddComponent<BoxCollider>();
-                col.size = new Vector3(0.22f, 0.09f, 0.30f);
+                col.size = new Vector3(0.195f, 0.09f, 0.27f);
 
                 var deckTag = go.AddComponent<DuelTableDeckInteractable>();
                 deckTag.Owner = owner;
@@ -406,14 +514,12 @@ namespace Realities.Unity.Duel
                 }
                 else if (_boundEngine.CurrentPhase == DuelPhase.Battle)
                 {
-                    var active = _boundEngine.GetBoard(PlayerId.PlayerOne).ActiveCharacter;
-                    if (
-                        active != null
-                        && active.Position == BattlePosition.FaceUpAttack
-                        && !active.HasAttackedThisTurn
-                    )
+                    var attackerIdx = ResolveSelectedAttackerIndex(
+                        _boundEngine.GetBoard(PlayerId.PlayerOne)
+                    );
+                    if (attackerIdx >= 0)
                     {
-                        _session.DeclareAttack();
+                        _session.DeclareAttack(attackerIdx, null);
                     }
                 }
             }
@@ -564,16 +670,7 @@ namespace Realities.Unity.Duel
 
             if (_selectedHandCard != null && _selectedHandCard.InstanceId == card.InstanceId)
             {
-                if (card.Definition.CardType == CardType.Spell && !RequiresTarget(card.Definition))
-                {
-                    _session.ActivateSpell(card.InstanceId, null);
-                    ClearSelection();
-                }
-                else
-                {
-                    ClearSelection();
-                }
-
+                ClearSelection();
                 return;
             }
 
@@ -581,7 +678,22 @@ namespace Realities.Unity.Duel
             _selectedHandCard = card;
             _selectedTributes.Clear();
 
-            if (card.Definition.CardType == CardType.Spell && !RequiresTarget(card.Definition))
+            var def = card.Definition;
+            if (def.CardType == CardType.Field)
+            {
+                _session.ActivateFieldCard(card.InstanceId);
+                ClearSelection();
+            }
+            else if (def.CardType == CardType.Trap)
+            {
+                _session.SetTrap(card.InstanceId);
+                ClearSelection();
+            }
+            else if (
+                def.CardType == CardType.Spell
+                && !RequiresFriendlyTarget(def)
+                && !RequiresEnemyTarget(def)
+            )
             {
                 _session.ActivateSpell(card.InstanceId, null);
                 ClearSelection();
@@ -599,11 +711,43 @@ namespace Realities.Unity.Duel
                 return;
             }
 
+            var p1 = _boundEngine.GetBoard(PlayerId.PlayerOne);
+            var p2 = _boundEngine.GetBoard(PlayerId.PlayerTwo);
+
             if (_boundEngine.CurrentPhase == DuelPhase.Battle)
             {
+                if (tile.Owner == PlayerId.PlayerOne && tile.Slot.IsActive)
+                {
+                    var unit = p1.GetCharacter(tile.Slot);
+                    if (
+                        unit != null
+                        && unit.Position != BattlePosition.FaceDownDefense
+                        && !unit.HasAttackedThisTurn
+                    )
+                    {
+                        _selectedAttackerActiveIndex = tile.Slot.Index;
+                    }
+
+                    return;
+                }
+
                 if (tile.Owner == PlayerId.PlayerTwo && tile.Slot.IsActive)
                 {
-                    _session.DeclareAttack();
+                    var attackerIdx = ResolveSelectedAttackerIndex(p1);
+                    if (attackerIdx < 0)
+                    {
+                        return;
+                    }
+
+                    var validTargets = p2.GetValidAttackTargetSlots();
+                    if (validTargets.Count == 0)
+                    {
+                        _session.DeclareAttack(attackerIdx, null);
+                    }
+                    else
+                    {
+                        _session.DeclareAttack(attackerIdx, tile.Slot.Index);
+                    }
                 }
 
                 return;
@@ -614,30 +758,45 @@ namespace Realities.Unity.Duel
                 return;
             }
 
-            if (tile.Owner != PlayerId.PlayerOne)
-            {
-                return;
-            }
-
-            var p1 = _boundEngine.GetBoard(PlayerId.PlayerOne);
-
             if (_selectedHandCard != null)
             {
                 var def = _selectedHandCard.Definition;
                 if (def.CardType == CardType.Spell)
                 {
-                    if (_session.ActivateSpell(_selectedHandCard.InstanceId, tile.Slot))
+                    var wantsEnemy = RequiresEnemyTarget(def);
+                    if (wantsEnemy && tile.Owner == PlayerId.PlayerTwo)
                     {
-                        ClearSelection();
+                        if (_session.ActivateSpell(_selectedHandCard.InstanceId, tile.Slot))
+                        {
+                            ClearSelection();
+                        }
+
+                        return;
                     }
 
+                    if (!wantsEnemy && tile.Owner == PlayerId.PlayerOne)
+                    {
+                        if (_session.ActivateSpell(_selectedHandCard.InstanceId, tile.Slot))
+                        {
+                            ClearSelection();
+                        }
+
+                        return;
+                    }
+
+                    return;
+                }
+
+                if (tile.Owner != PlayerId.PlayerOne || !def.IsUnit)
+                {
                     return;
                 }
 
                 var required = _boundEngine.Rules.GetRequiredTributes(def);
                 var occupied = p1.GetCharacter(tile.Slot) != null;
 
-                if (required > 0 && occupied && _selectedTributes.Count < required)
+                var satisfied = AreSelectedTributesSatisfied(p1, required);
+                if (required > 0 && occupied && !satisfied)
                 {
                     if (_selectedTributes.Contains(tile.Slot))
                     {
@@ -651,12 +810,19 @@ namespace Realities.Unity.Duel
                     return;
                 }
 
+                if (required > 0 && _selectedTributes.Contains(tile.Slot) && !satisfied)
+                {
+                    _selectedTributes.Remove(tile.Slot);
+                    return;
+                }
+
                 var tributeArray = _selectedTributes.ToArray();
                 bool ok;
                 if (tile.Slot.IsActive)
                 {
                     ok = _session.SummonToActive(
                         _selectedHandCard.InstanceId,
+                        tile.Slot.Index,
                         _summonPosition,
                         tributeArray
                     );
@@ -665,7 +831,7 @@ namespace Realities.Unity.Duel
                 {
                     ok = _session.SummonToBench(
                         _selectedHandCard.InstanceId,
-                        tile.Slot.BenchIndex,
+                        tile.Slot.Index,
                         _summonPosition,
                         tributeArray
                     );
@@ -679,24 +845,19 @@ namespace Realities.Unity.Duel
                 return;
             }
 
-            // No hand card selected: first click selects friendly field card to inspect/transform/act.
-            // Second click on an already-selected Bench character promotes or switches it immediately!
+            if (tile.Owner != PlayerId.PlayerOne)
+            {
+                return;
+            }
+
             var clickedChar = p1.GetCharacter(tile.Slot);
             if (clickedChar != null)
             {
                 if (_selectedFieldSlot.HasValue && _selectedFieldSlot.Value == tile.Slot)
                 {
-                    if (tile.Slot.IsBench)
+                    if (tile.Slot.IsBench && p1.FindFirstEmptyActiveIndex() >= 0)
                     {
-                        if (p1.ActiveCharacter == null)
-                        {
-                            _session.PromoteFromBench(tile.Slot.BenchIndex);
-                        }
-                        else
-                        {
-                            _session.SwitchActiveWithBench(tile.Slot.BenchIndex);
-                        }
-
+                        _session.PromoteFromBench(tile.Slot.Index);
                         _selectedFieldSlot = null;
                     }
                     else
@@ -715,6 +876,45 @@ namespace Realities.Unity.Duel
             }
         }
 
+        private bool AreSelectedTributesSatisfied(PlayerBoard board, int requiredCost)
+        {
+            if (requiredCost <= 0)
+            {
+                return true;
+            }
+
+            var totalVal = 0;
+            var activeCount = 0;
+            var benchVal = 0;
+            for (var i = 0; i < _selectedTributes.Count; i++)
+            {
+                var slot = _selectedTributes[i];
+                var unit = board.GetCharacter(slot);
+                if (unit == null)
+                {
+                    continue;
+                }
+
+                var v = unit.EffectiveTributeValue;
+                totalVal += v;
+                if (slot.IsActive)
+                {
+                    activeCount++;
+                }
+                else
+                {
+                    benchVal += v;
+                }
+            }
+
+            if (requiredCost == 4)
+            {
+                return activeCount >= _boundEngine.Rules.ActiveZoneCount && benchVal >= 2;
+            }
+
+            return totalVal >= requiredCost;
+        }
+
         private void HandleDuelEvent(DuelEvent duelEvent)
         {
             if (duelEvent is CardTributedEvent tributed)
@@ -730,7 +930,10 @@ namespace Realities.Unity.Duel
                 if (_tiles.TryGetValue(TileKey(summoned.Player, summoned.Slot), out var tile))
                 {
                     var cardDef = _session.Catalog.GetCard(summoned.CardId);
-                    var color = BonelliMaterialFactory.GetUniverseColor(cardDef.UniverseId);
+                    var color = ComicCardArtGenerator.GetCardTypeColor(
+                        cardDef.CardType,
+                        cardDef.UniverseId
+                    );
                     if (summoned.TributesPaid > 0 && _pendingTributeWorldPositions.Count > 0)
                     {
                         _animator.PlayTributeSacrificeEffect(
@@ -742,8 +945,10 @@ namespace Realities.Unity.Duel
                         if (_hud != null)
                         {
                             _hud.ShowSplashToast(
-                                "EVOCAZIONE CRISTALLO!",
-                                cardDef.Name + " (" + summoned.TributesPaid + " Cristalli)",
+                                cardDef.SummonCost == 4
+                                    ? "EVOCAZIONE SUPREMA!"
+                                    : "EVOCAZIONE SACRIFICIO!",
+                                cardDef.Name + " (Costo " + cardDef.SummonCost + ")",
                                 color
                             );
                         }
@@ -753,13 +958,35 @@ namespace Realities.Unity.Duel
                         _animator.PlaySummonSlamEffect(
                             tile.GetCardAnchorPosition(),
                             color,
-                            cardDef.Level >= 5
+                            cardDef.SummonCost >= 2
                         );
-                        if (_hud != null && cardDef.Level >= 5)
-                        {
-                            _hud.ShowSplashToast("EVOCAZIONE!", cardDef.Name, color);
-                        }
                     }
+                }
+            }
+            else if (duelEvent is FieldCardActivatedEvent fieldAct)
+            {
+                SyncFullBoard(true);
+                if (_hud != null)
+                {
+                    var def = _session.Catalog.GetCard(fieldAct.CardId);
+                    _hud.ShowSplashToast(
+                        "CAMPO ATTIVO!",
+                        def.Name,
+                        ComicCardArtGenerator.GetCardTypeColor(CardType.Field, def.UniverseId)
+                    );
+                }
+            }
+            else if (duelEvent is TrapTriggeredEvent trapTrig)
+            {
+                SyncFullBoard(true);
+                if (_hud != null)
+                {
+                    var def = _session.Catalog.GetCard(trapTrig.CardId);
+                    _hud.ShowSplashToast(
+                        "⚡ TRAPPOLA SCATTATA!",
+                        def.Name,
+                        ComicCardArtGenerator.GetCardTypeColor(CardType.Trap, def.UniverseId)
+                    );
                 }
             }
             else if (duelEvent is CharacterTransformedEvent transformed)
@@ -841,23 +1068,40 @@ namespace Realities.Unity.Duel
                 if (_cardViews.TryGetValue(attack.AttackerCardInstanceId, out var attackerView))
                 {
                     var targetOwner = attack.AttackerPlayer.Opponent();
-                    var targetTile = _tiles[TileKey(targetOwner, FieldSlot.Active)];
-                    var targetPos = attack.IsDirectAttack
-                        ? (
-                            targetOwner == PlayerId.PlayerTwo
-                                ? new Vector3(0f, 1.1f, 0.95f)
-                                : new Vector3(0f, 1.1f, -0.95f)
-                        )
-                        : targetTile.GetCardAnchorPosition();
-                    if (_hud != null && attack.IsDirectAttack)
+                    var targetPos =
+                        attack.IsDirectAttack || !attack.DefenderSlot.HasValue
+                            ? (
+                                targetOwner == PlayerId.PlayerTwo
+                                    ? new Vector3(0f, 1.1f, 1.05f)
+                                    : new Vector3(0f, 1.1f, -1.05f)
+                            )
+                            : _tiles[TileKey(targetOwner, attack.DefenderSlot.Value)]
+                                .GetCardAnchorPosition();
+
+                    if (_hud != null)
                     {
-                        _hud.ShowSplashToast(
-                            "ATTACCO DIRETTO!",
-                            attack.AttackerPlayer == PlayerId.PlayerOne
-                                ? "Colpo ai Life Points avversari!"
-                                : "L'avversario colpisce i tuoi LP!",
-                            new Color(0.95f, 0.28f, 0.22f)
-                        );
+                        if (attack.IsDirectAttack)
+                        {
+                            _hud.ShowSplashToast(
+                                "ATTACCO DIRETTO!",
+                                attack.AttackerPlayer == PlayerId.PlayerOne
+                                    ? "Colpo ai Life Points avversari!"
+                                    : "L'avversario colpisce i tuoi LP!",
+                                new Color(0.95f, 0.28f, 0.22f)
+                            );
+                        }
+                        else if (attack.DefenderStruckFirst)
+                        {
+                            _hud.ShowSplashToast(
+                                "⚡ PRECEDENZA PESO!",
+                                "Difensore più veloce ("
+                                    + attack.DefenderWeight
+                                    + " < "
+                                    + attack.AttackerWeight
+                                    + ") colpisce per primo!",
+                                new Color(0.28f, 0.90f, 1.0f)
+                            );
+                        }
                     }
 
                     _animator.PlayAttackSequence(
@@ -875,7 +1119,7 @@ namespace Realities.Unity.Duel
                 {
                     _hud.ShowSplashToast(
                         "RISONANZA!",
-                        "+" + comboEvent.TerrainAttackBonus + " ATK sul campo!",
+                        "+" + comboEvent.TerrainGenericBonus + " GEN sul campo!",
                         new Color(0.98f, 0.80f, 0.24f)
                     );
                 }
@@ -887,6 +1131,7 @@ namespace Realities.Unity.Duel
                 || duelEvent is PositionChangedEvent
                 || duelEvent is CardDestroyedEvent
                 || duelEvent is SpellActivatedEvent
+                || duelEvent is TrapSetEvent
                 || duelEvent is DuelEndedEvent
             )
             {
@@ -941,32 +1186,95 @@ namespace Realities.Unity.Duel
                 _opponentGraveStack,
                 _boundEngine.GetBoard(PlayerId.PlayerTwo).Graveyard.Count
             );
+
+            var p1 = _boundEngine.GetBoard(PlayerId.PlayerOne);
+            if (
+                _selectedAttackerActiveIndex < 0
+                || _selectedAttackerActiveIndex >= p1.ActiveZones.Count
+                || p1.ActiveZones[_selectedAttackerActiveIndex] == null
+                || p1.ActiveZones[_selectedAttackerActiveIndex].HasAttackedThisTurn
+            )
+            {
+                _selectedAttackerActiveIndex = FindFirstReadyActiveIndex(p1);
+            }
         }
 
         private void SyncPlayerBoard(PlayerId player, HashSet<int> aliveIds, bool animate)
         {
             var board = _boundEngine.GetBoard(player);
+            var y = SecretHideoutBuilder.TableSurfaceY + 0.022f;
+            var sign = player == PlayerId.PlayerOne ? -1f : 1f;
 
-            SyncSlot(
-                player,
-                FieldSlot.Active,
-                board.ActiveCharacter,
-                board.ActiveTerrain,
-                aliveIds,
-                animate
-            );
+            // 1. Dynamic Active Formation positioning
+            SyncActiveFormation(player, board, y, sign, aliveIds, animate);
+
+            // 2. 4 Bench slots
+            float[] benchXs = { -0.405f, -0.135f, 0.135f, 0.405f };
             for (var b = 0; b < board.BenchZones.Count; b++)
             {
+                var slot = FieldSlot.Bench(b);
+                var tile = _tiles[TileKey(player, slot)];
+                tile.SetDynamicTargetPosition(new Vector3(benchXs[b], y, sign * 0.61f), animate);
                 SyncSlot(
                     player,
-                    FieldSlot.Bench(b),
+                    slot,
                     board.BenchZones[b],
                     board.BenchTerrains[b],
+                    new Vector3(benchXs[b], y + 0.032f, sign * 0.61f),
+                    0.72f,
                     aliveIds,
                     animate
                 );
             }
 
+            // 3. Field card face-up on Field pedestal
+            if (board.FieldCard != null)
+            {
+                var view = GetOrCreateCardView(board.FieldCard);
+                view.IsInHand = false;
+                view.IsSelected = false;
+                view.IsHovered = false;
+                var fieldPos =
+                    player == PlayerId.PlayerOne
+                        ? new Vector3(-0.77f, y + 0.024f, -0.22f)
+                        : new Vector3(0.77f, y + 0.024f, 0.22f);
+                view.SetTargetPose(
+                    fieldPos,
+                    Quaternion.Euler(90f, 0f, 0f),
+                    Vector3.one * 0.72f,
+                    animate ? 11f : 100f
+                );
+                aliveIds.Add(board.FieldCard.InstanceId);
+            }
+
+            // 4. Set Traps face-down on Trap pedestals
+            for (var t = 0; t < board.TrapZones.Count; t++)
+            {
+                var trap = board.TrapZones[t];
+                if (trap == null)
+                {
+                    continue;
+                }
+
+                var view = GetOrCreateCardView(trap);
+                view.IsInHand = false;
+                view.IsSelected = false;
+                view.IsHovered = false;
+                var tx =
+                    player == PlayerId.PlayerOne
+                        ? (t == 0 ? -0.88f : -0.66f)
+                        : (t == 0 ? 0.66f : 0.88f);
+                var trapPos = new Vector3(tx, y + 0.024f, sign * 0.575f);
+                view.SetTargetPose(
+                    trapPos,
+                    Quaternion.Euler(-90f, 0f, 0f),
+                    Vector3.one * 0.60f,
+                    animate ? 11f : 100f
+                );
+                aliveIds.Add(trap.InstanceId);
+            }
+
+            // 5. PlayerOne Hand
             if (player == PlayerId.PlayerOne)
             {
                 for (var i = 0; i < board.Hand.Count; i++)
@@ -978,11 +1286,98 @@ namespace Realities.Unity.Duel
                         card.Definition.Attack,
                         card.Definition.Defense,
                         card.Definition.Attack,
-                        card.Definition.Defense
+                        card.Definition.Defense,
+                        card.Definition.Weight,
+                        card.Definition.Weight
                     );
                     aliveIds.Add(card.InstanceId);
                 }
             }
+        }
+
+        private void SyncActiveFormation(
+            PlayerId player,
+            PlayerBoard board,
+            float y,
+            float sign,
+            HashSet<int> aliveIds,
+            bool animate
+        )
+        {
+            var formation = board.GetActiveFormation();
+            var u0 = board.GetActiveCharacter(0);
+            var u1 = board.GetActiveCharacter(1);
+
+            Vector3 pos0;
+            Vector3 pos1;
+            float scale0 = 0.84f;
+            float scale1 = 0.84f;
+
+            if (formation == ActiveFormation.TankShieldingAttacker && u0 != null && u1 != null)
+            {
+                // Tank horizontally in FRONT (closer to center Z = 0), Attacker vertically BEHIND it!
+                var tankPos = new Vector3(0f, y, sign * 0.125f);
+                var atkPos = new Vector3(0f, y, sign * 0.355f);
+                if (u0.IsTank)
+                {
+                    pos0 = tankPos;
+                    pos1 = atkPos;
+                    scale0 = 0.82f;
+                    scale1 = 0.80f;
+                }
+                else
+                {
+                    pos0 = atkPos;
+                    pos1 = tankPos;
+                    scale0 = 0.80f;
+                    scale1 = 0.82f;
+                }
+            }
+            else if (formation == ActiveFormation.DualTanks)
+            {
+                pos0 = new Vector3(-0.165f, y, sign * 0.22f);
+                pos1 = new Vector3(0.165f, y, sign * 0.22f);
+                scale0 = 0.82f;
+                scale1 = 0.82f;
+            }
+            else if (formation == ActiveFormation.DualAttackers)
+            {
+                pos0 = new Vector3(-0.145f, y, sign * 0.24f);
+                pos1 = new Vector3(0.145f, y, sign * 0.24f);
+                scale0 = 0.84f;
+                scale1 = 0.84f;
+            }
+            else
+            {
+                pos0 = new Vector3(-0.16f, y, sign * 0.22f);
+                pos1 = new Vector3(0.16f, y, sign * 0.22f);
+            }
+
+            var tile0 = _tiles[TileKey(player, FieldSlot.Active(0))];
+            var tile1 = _tiles[TileKey(player, FieldSlot.Active(1))];
+            tile0.SetDynamicTargetPosition(pos0, animate);
+            tile1.SetDynamicTargetPosition(pos1, animate);
+
+            SyncSlot(
+                player,
+                FieldSlot.Active(0),
+                u0,
+                board.ActiveTerrains[0],
+                pos0 + new Vector3(0f, 0.032f, 0f),
+                scale0,
+                aliveIds,
+                animate
+            );
+            SyncSlot(
+                player,
+                FieldSlot.Active(1),
+                u1,
+                board.ActiveTerrains[1],
+                pos1 + new Vector3(0f, 0.032f, 0f),
+                scale1,
+                aliveIds,
+                animate
+            );
         }
 
         private void SyncSlot(
@@ -990,6 +1385,8 @@ namespace Realities.Unity.Duel
             FieldSlot slot,
             FieldCharacter character,
             string terrainUniverseId,
+            Vector3 cardAnchorPos,
+            float cardScale,
             HashSet<int> aliveIds,
             bool animate
         )
@@ -999,15 +1396,17 @@ namespace Realities.Unity.Duel
 
             if (character == null)
             {
-                tile.SetComboState(false, false, 0, 0);
+                tile.SetComboState(false, false, 0, 0, 0, 0);
                 return;
             }
 
             tile.SetComboState(
                 character.HasTerrainAffinity,
                 character.HasTerrainResonance,
+                character.TerrainGenericBonus,
                 character.TerrainAttackBonus,
-                character.TerrainDefenseBonus
+                character.TerrainDefenseBonus,
+                character.TerrainWeightModifier
             );
 
             var view = GetOrCreateCardView(character.Card);
@@ -1018,18 +1417,21 @@ namespace Realities.Unity.Duel
                 character.CurrentAttack,
                 character.CurrentDefense,
                 character.Card.Definition.Attack,
-                character.Card.Definition.Defense
+                character.Card.Definition.Defense,
+                character.CurrentWeight,
+                character.Card.Definition.Weight
             );
 
-            var pos = tile.GetCardAnchorPosition();
             var isFaceDown = character.Position == BattlePosition.FaceDownDefense;
-            var rot = isFaceDown ? Quaternion.Euler(-90f, 0f, 0f) : Quaternion.Euler(90f, 0f, 0f);
-            if (character.Position == BattlePosition.FaceUpDefense)
-            {
-                rot = Quaternion.Euler(90f, 90f, 0f);
-            }
+            var rot = isFaceDown
+                ? Quaternion.Euler(-90f, 0f, 0f)
+                : (
+                    character.Position == BattlePosition.FaceUpDefense
+                        ? Quaternion.Euler(90f, 90f, 0f)
+                        : Quaternion.Euler(90f, 0f, 0f)
+                );
 
-            view.SetTargetPose(pos, rot, Vector3.one * 0.96f, animate ? 11f : 100f);
+            view.SetTargetPose(cardAnchorPos, rot, Vector3.one * cardScale, animate ? 11f : 100f);
             aliveIds.Add(character.Card.InstanceId);
         }
 
@@ -1057,7 +1459,7 @@ namespace Realities.Unity.Duel
                 view.IsHovered = isHovered;
 
                 var targetPos = ComputeHandTargetPosition(i, count, out var targetRot);
-                var scale = Vector3.one * 0.72f;
+                var scale = Vector3.one * 0.68f;
                 if (isSelected)
                 {
                     targetPos +=
@@ -1067,7 +1469,7 @@ namespace Realities.Unity.Duel
                         _cameraController.ActiveCamera.transform.forward,
                         _cameraController.ActiveCamera.transform.up
                     );
-                    scale = Vector3.one * 0.85f;
+                    scale = Vector3.one * 0.82f;
                 }
                 else if (isHovered)
                 {
@@ -1078,7 +1480,7 @@ namespace Realities.Unity.Duel
                         _cameraController.ActiveCamera.transform.forward,
                         _cameraController.ActiveCamera.transform.up
                     );
-                    scale = Vector3.one * 0.83f;
+                    scale = Vector3.one * 0.80f;
                 }
 
                 view.SetTargetPose(targetPos, targetRot, scale, 14f);
@@ -1095,24 +1497,24 @@ namespace Realities.Unity.Duel
                 return new Vector3(
                     spreadFallback,
                     SecretHideoutBuilder.TableSurfaceY + 0.18f,
-                    -0.78f
+                    -0.88f
                 );
             }
 
             var centerOffset = index - (count - 1) * 0.5f;
-            var spacing = count > 6 ? 0.118f : 0.152f;
-            var arcDip = -Mathf.Abs(centerOffset) * 0.014f;
+            var spacing = count > 6 ? 0.114f : 0.148f;
+            var arcDip = -Mathf.Abs(centerOffset) * 0.013f;
 
             var basePos =
                 cam.transform.position
-                + cam.transform.forward * 0.75f
-                - cam.transform.up * 0.205f
+                + cam.transform.forward * 0.76f
+                - cam.transform.up * 0.21f
                 + cam.transform.right * (centerOffset * spacing)
                 + cam.transform.up * arcDip;
 
             rotation =
                 Quaternion.LookRotation(cam.transform.forward, cam.transform.up)
-                * Quaternion.Euler(0f, 0f, -centerOffset * 4.2f);
+                * Quaternion.Euler(0f, 0f, -centerOffset * 4.0f);
             return basePos;
         }
 
@@ -1127,8 +1529,14 @@ namespace Realities.Unity.Duel
                 }
                 else if (
                     tile.Owner == PlayerId.PlayerOne
-                    && _selectedFieldSlot.HasValue
-                    && _selectedFieldSlot.Value == tile.Slot
+                    && (
+                        (_selectedFieldSlot.HasValue && _selectedFieldSlot.Value == tile.Slot)
+                        || (
+                            _boundEngine.CurrentPhase == DuelPhase.Battle
+                            && tile.Slot.IsActive
+                            && tile.Slot.Index == _selectedAttackerActiveIndex
+                        )
+                    )
                 )
                 {
                     tile.SetHighlight(TileHighlightState.FieldSelected);
@@ -1159,26 +1567,54 @@ namespace Realities.Unity.Duel
                 return false;
             }
 
+            var p1 = _boundEngine.GetBoard(PlayerId.PlayerOne);
+            var p2 = _boundEngine.GetBoard(PlayerId.PlayerTwo);
+
             if (_boundEngine.CurrentPhase == DuelPhase.Battle)
             {
-                return tile.Owner == PlayerId.PlayerTwo && tile.Slot.IsActive;
+                if (tile.Owner != PlayerId.PlayerTwo || !tile.Slot.IsActive)
+                {
+                    return false;
+                }
+
+                var valid = p2.GetValidAttackTargetSlots();
+                if (valid.Count == 0)
+                {
+                    return true;
+                }
+
+                for (var i = 0; i < valid.Count; i++)
+                {
+                    if (valid[i] == tile.Slot)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
             }
 
-            if (
-                _boundEngine.CurrentPhase == DuelPhase.Main
-                && _selectedHandCard != null
-                && tile.Owner == PlayerId.PlayerOne
-            )
+            if (_boundEngine.CurrentPhase == DuelPhase.Main && _selectedHandCard != null)
             {
                 var def = _selectedHandCard.Definition;
                 if (def.CardType == CardType.Spell)
                 {
-                    return RequiresTarget(def);
+                    if (RequiresEnemyTarget(def))
+                    {
+                        return tile.Owner == PlayerId.PlayerTwo
+                            && p2.GetCharacter(tile.Slot) != null;
+                    }
+
+                    return tile.Owner == PlayerId.PlayerOne && RequiresFriendlyTarget(def);
                 }
 
-                var p1 = _boundEngine.GetBoard(PlayerId.PlayerOne);
+                if (tile.Owner != PlayerId.PlayerOne || !def.IsUnit)
+                {
+                    return false;
+                }
+
                 var required = _boundEngine.Rules.GetRequiredTributes(def);
-                if (_selectedTributes.Count < required)
+                if (!AreSelectedTributesSatisfied(p1, required))
                 {
                     return p1.GetCharacter(tile.Slot) != null;
                 }
@@ -1204,7 +1640,7 @@ namespace Realities.Unity.Duel
             view.SnapToPose(
                 _playerDeckStack.transform.position + Vector3.up * 0.05f,
                 Quaternion.Euler(-90f, 0f, 0f),
-                Vector3.one * 0.72f
+                Vector3.one * 0.68f
             );
             _cardViews[card.InstanceId] = view;
             return view;
@@ -1224,6 +1660,51 @@ namespace Realities.Unity.Duel
             _pendingTributeWorldPositions.Clear();
         }
 
+        private int ResolveSelectedAttackerIndex(PlayerBoard p1)
+        {
+            if (
+                _selectedAttackerActiveIndex >= 0
+                && _selectedAttackerActiveIndex < p1.ActiveZones.Count
+            )
+            {
+                var unit = p1.ActiveZones[_selectedAttackerActiveIndex];
+                if (
+                    unit != null
+                    && unit.Position != BattlePosition.FaceDownDefense
+                    && !unit.HasAttackedThisTurn
+                )
+                {
+                    return _selectedAttackerActiveIndex;
+                }
+            }
+
+            var found = FindFirstReadyActiveIndex(p1);
+            _selectedAttackerActiveIndex = found;
+            return found;
+        }
+
+        private static int FindFirstReadyActiveIndex(PlayerBoard board)
+        {
+            var bestIdx = -1;
+            var bestWeight = int.MaxValue;
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                var unit = board.ActiveZones[a];
+                if (
+                    unit != null
+                    && unit.Position != BattlePosition.FaceDownDefense
+                    && !unit.HasAttackedThisTurn
+                    && unit.CurrentWeight < bestWeight
+                )
+                {
+                    bestWeight = unit.CurrentWeight;
+                    bestIdx = a;
+                }
+            }
+
+            return bestIdx;
+        }
+
         private static void UpdateStackVisual(GameObject stack, int count)
         {
             if (stack == null)
@@ -1232,20 +1713,36 @@ namespace Realities.Unity.Duel
             }
 
             stack.SetActive(count > 0);
-            var h = Mathf.Clamp(0.015f + count * 0.0042f, 0.018f, 0.14f);
+            var h = Mathf.Clamp(0.015f + count * 0.0040f, 0.018f, 0.14f);
             stack.transform.localScale = new Vector3(1f, h / 0.08f, 1f);
             var p = stack.transform.position;
             p.y = SecretHideoutBuilder.TableSurfaceY + 0.01f + h * 0.5f;
             stack.transform.position = p;
         }
 
-        private static bool RequiresTarget(CardDefinition def)
+        private static bool RequiresFriendlyTarget(CardDefinition def)
         {
             for (var i = 0; i < def.Effects.Count; i++)
             {
                 if (
                     def.Effects[i].Trigger == EffectTrigger.OnActivate
                     && def.Effects[i].RequiresFriendlyTarget
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool RequiresEnemyTarget(CardDefinition def)
+        {
+            for (var i = 0; i < def.Effects.Count; i++)
+            {
+                if (
+                    def.Effects[i].Trigger == EffectTrigger.OnActivate
+                    && def.Effects[i].RequiresEnemyTarget
                 )
                 {
                     return true;

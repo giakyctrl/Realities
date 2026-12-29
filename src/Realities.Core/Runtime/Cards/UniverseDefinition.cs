@@ -13,7 +13,9 @@ namespace Realities.Core.Cards
             string terrainName = "",
             int terrainAttackBonus = 0,
             int terrainDefenseBonus = 0,
-            string terrainDescription = ""
+            string terrainDescription = "",
+            int terrainGenericBonus = 0,
+            int terrainWeightModifier = 0
         )
         {
             if (string.IsNullOrWhiteSpace(id))
@@ -39,6 +41,8 @@ namespace Realities.Core.Cards
             TerrainName = terrainName ?? string.Empty;
             TerrainAttackBonus = terrainAttackBonus;
             TerrainDefenseBonus = terrainDefenseBonus;
+            TerrainGenericBonus = terrainGenericBonus;
+            TerrainWeightModifier = terrainWeightModifier;
             TerrainDescription = terrainDescription ?? string.Empty;
         }
 
@@ -49,6 +53,8 @@ namespace Realities.Core.Cards
         public string TerrainName { get; }
         public int TerrainAttackBonus { get; }
         public int TerrainDefenseBonus { get; }
+        public int TerrainGenericBonus { get; }
+        public int TerrainWeightModifier { get; }
         public string TerrainDescription { get; }
     }
 }

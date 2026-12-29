@@ -182,14 +182,23 @@ namespace Realities.Core.Duel
         public ActionResult SummonToActive(
             PlayerId player,
             int handCardInstanceId,
+            int activeIndex = 0,
             BattlePosition position = BattlePosition.FaceUpAttack,
             IReadOnlyList<FieldSlot>? tributeSlots = null
         )
         {
+            if (activeIndex < 0 || activeIndex >= Rules.ActiveZoneCount)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Active index {activeIndex} is out of range."
+                );
+            }
+
             return SummonCharacter(
                 player,
                 handCardInstanceId,
-                FieldSlot.Active,
+                FieldSlot.Active(activeIndex),
                 position,
                 tributeSlots
             );
@@ -253,22 +262,23 @@ namespace Realities.Core.Duel
             }
 
             var card = board.InternalHand[handIndex];
-            if (card.Definition.CardType != CardType.Character)
+            if (!card.Definition.IsUnit)
             {
                 return ActionResult.Fail(
                     ActionErrorCode.InvalidCardType,
-                    "Only character cards can be summoned."
+                    "Only Hero or Villain cards can be summoned."
                 );
             }
 
             if (
                 position != BattlePosition.FaceUpAttack
+                && position != BattlePosition.FaceUpDefense
                 && position != BattlePosition.FaceDownDefense
             )
             {
                 return ActionResult.Fail(
                     ActionErrorCode.InvalidPosition,
-                    "Summon position must be FaceUpAttack or FaceDownDefense."
+                    "Summon position must be FaceUpAttack, FaceUpDefense, or FaceDownDefense."
                 );
             }
 
@@ -280,48 +290,21 @@ namespace Realities.Core.Duel
                 );
             }
 
-            var requiredTributes = Rules.GetRequiredTributes(card.Definition);
+            var requiredCost = Rules.GetRequiredTributes(card.Definition);
             var tributes = tributeSlots ?? Array.Empty<FieldSlot>();
-            if (tributes.Count != requiredTributes)
+            var tributeCheck = ValidateTributes(board, card.Definition, requiredCost, tributes);
+            if (!tributeCheck.Success)
             {
-                return ActionResult.Fail(
-                    ActionErrorCode.InvalidTributeCount,
-                    $"Card '{card.Definition.Name}' requires {requiredTributes} tribute(s), but {tributes.Count} were provided."
-                );
+                return tributeCheck;
             }
 
-            var seenSlots = new HashSet<FieldSlot>();
             var targetWillBeFreed = false;
             for (var i = 0; i < tributes.Count; i++)
             {
-                var tributeSlot = tributes[i];
-                if (!IsValidSlot(tributeSlot))
-                {
-                    return ActionResult.Fail(
-                        ActionErrorCode.InvalidZoneIndex,
-                        $"Tribute slot {tributeSlot} is out of range."
-                    );
-                }
-
-                if (!seenSlots.Add(tributeSlot))
-                {
-                    return ActionResult.Fail(
-                        ActionErrorCode.DuplicateTributeTarget,
-                        $"Tribute slot {tributeSlot} was specified more than once."
-                    );
-                }
-
-                if (board.GetCharacter(tributeSlot) == null)
-                {
-                    return ActionResult.Fail(
-                        ActionErrorCode.InvalidTributeTarget,
-                        $"Tribute slot {tributeSlot} does not contain a character."
-                    );
-                }
-
-                if (tributeSlot == targetSlot)
+                if (tributes[i] == targetSlot)
                 {
                     targetWillBeFreed = true;
+                    break;
                 }
             }
 
@@ -378,15 +361,18 @@ namespace Realities.Core.Duel
                 SetSlotTerrain(player, targetSlot, card.Definition.UniverseId);
             }
 
-            RecalculateTerrainCombos(player);
+            RecalculateAllBoardModifiers();
 
-            if (position == BattlePosition.FaceUpAttack)
+            var isFaceUp =
+                position == BattlePosition.FaceUpAttack || position == BattlePosition.FaceUpDefense;
+            if (isFaceUp)
             {
                 ExecuteEffects(
                     player,
                     card.Definition.Effects,
                     EffectTrigger.OnSummon,
                     targetSlot,
+                    null,
                     card.Definition.UniverseId
                 );
 
@@ -397,7 +383,18 @@ namespace Realities.Core.Duel
                         card.Definition.Effects,
                         EffectTrigger.OnTributeSummon,
                         targetSlot,
+                        null,
                         card.Definition.UniverseId
+                    );
+                }
+
+                if (Status == DuelStatus.InProgress)
+                {
+                    TryTriggerTraps(
+                        player.Opponent(),
+                        EffectTrigger.OnOpponentSummon,
+                        targetSlot,
+                        null
                     );
                 }
             }
@@ -405,7 +402,11 @@ namespace Realities.Core.Duel
             return ActionResult.Ok();
         }
 
-        public ActionResult PromoteFromBench(PlayerId player, int benchIndex)
+        public ActionResult PromoteFromBench(
+            PlayerId player,
+            int benchIndex,
+            int targetActiveIndex = -1
+        )
         {
             var guard = ValidateActiveMainPhase(player);
             if (!guard.Success)
@@ -414,11 +415,30 @@ namespace Realities.Core.Duel
             }
 
             var board = GetBoard(player);
-            if (board.ActiveCharacter != null)
+            var activeIdx = targetActiveIndex;
+            if (activeIdx < 0)
+            {
+                activeIdx = board.FindFirstEmptyActiveIndex();
+                if (activeIdx < 0)
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.ActiveSlotOccupied,
+                        "All Active slots are already occupied. Use SwitchActiveWithBench instead."
+                    );
+                }
+            }
+            else if (activeIdx >= Rules.ActiveZoneCount)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Active index {activeIdx} is out of range."
+                );
+            }
+            else if (board.GetActiveCharacter(activeIdx) != null)
             {
                 return ActionResult.Fail(
                     ActionErrorCode.ActiveSlotOccupied,
-                    "The Active slot is already occupied. Use SwitchActiveWithBench instead."
+                    $"Active[{activeIdx}] is already occupied. Use SwitchActiveWithBench instead."
                 );
             }
 
@@ -439,8 +459,8 @@ namespace Realities.Core.Duel
                 );
             }
 
-            board.InternalBenchZones[benchIndex] = null;
-            board.ActiveCharacter = candidate;
+            board.SetCharacter(FieldSlot.Bench(benchIndex), null);
+            board.SetCharacter(FieldSlot.Active(activeIdx), candidate);
 
             EmitEvent(
                 new CharacterPromotedEvent(
@@ -449,16 +469,21 @@ namespace Realities.Core.Duel
                     CurrentPhase,
                     player,
                     benchIndex,
+                    activeIdx,
                     candidate.Card.InstanceId,
                     candidate.Card.Definition.Id
                 )
             );
 
-            RecalculateTerrainCombos(player);
+            RecalculateAllBoardModifiers();
             return ActionResult.Ok();
         }
 
-        public ActionResult SwitchActiveWithBench(PlayerId player, int benchIndex)
+        public ActionResult SwitchActiveWithBench(
+            PlayerId player,
+            int benchIndex,
+            int activeIndex = 0
+        )
         {
             var guard = ValidateActiveMainPhase(player);
             if (!guard.Success)
@@ -467,11 +492,20 @@ namespace Realities.Core.Duel
             }
 
             var board = GetBoard(player);
-            if (board.ActiveCharacter == null)
+            if (activeIndex < 0 || activeIndex >= Rules.ActiveZoneCount)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Active index {activeIndex} is out of range."
+                );
+            }
+
+            var previousActive = board.GetActiveCharacter(activeIndex);
+            if (previousActive == null)
             {
                 return ActionResult.Fail(
                     ActionErrorCode.ActiveSlotEmpty,
-                    "The Active slot is empty. Use PromoteFromBench instead."
+                    $"Active[{activeIndex}] is empty. Use PromoteFromBench instead."
                 );
             }
 
@@ -500,9 +534,8 @@ namespace Realities.Core.Duel
                 );
             }
 
-            var previousActive = board.ActiveCharacter;
-            board.ActiveCharacter = benchCharacter;
-            board.InternalBenchZones[benchIndex] = previousActive;
+            board.SetCharacter(FieldSlot.Active(activeIndex), benchCharacter);
+            board.SetCharacter(FieldSlot.Bench(benchIndex), previousActive);
             board.SwitchesUsedThisTurn++;
 
             EmitEvent(
@@ -511,13 +544,14 @@ namespace Realities.Core.Duel
                     TurnNumber,
                     CurrentPhase,
                     player,
+                    activeIndex,
                     benchIndex,
                     previousActive.Card.InstanceId,
                     benchCharacter.Card.InstanceId
                 )
             );
 
-            RecalculateTerrainCombos(player);
+            RecalculateAllBoardModifiers();
             return ActionResult.Ok();
         }
 
@@ -592,6 +626,7 @@ namespace Realities.Core.Duel
                 )
             );
 
+            RecalculateAllBoardModifiers();
             return ActionResult.Ok();
         }
 
@@ -621,11 +656,11 @@ namespace Realities.Core.Duel
                 );
             }
 
-            if (character.Position != BattlePosition.FaceUpAttack)
+            if (character.Position == BattlePosition.FaceDownDefense)
             {
                 return ActionResult.Fail(
                     ActionErrorCode.CannotTransform,
-                    "Only a face-up character in Attack position can transform."
+                    "Only a face-up character can transform."
                 );
             }
 
@@ -655,7 +690,7 @@ namespace Realities.Core.Duel
                 !allowed
                 || !Catalog.TryGetCard(targetCardId, out var targetDef)
                 || targetDef == null
-                || targetDef.CardType != CardType.Character
+                || !targetDef.IsUnit
             )
             {
                 return ActionResult.Fail(
@@ -681,7 +716,7 @@ namespace Realities.Core.Duel
                 )
             );
 
-            RecalculateTerrainCombos(player);
+            RecalculateAllBoardModifiers();
 
             if (targetDef.IsTransformForm)
             {
@@ -690,6 +725,7 @@ namespace Realities.Core.Duel
                     targetDef.Effects,
                     EffectTrigger.OnTransform,
                     slot,
+                    null,
                     targetDef.UniverseId
                 );
             }
@@ -698,10 +734,145 @@ namespace Realities.Core.Duel
             return ActionResult.Ok();
         }
 
+        public ActionResult ActivateFieldCard(PlayerId player, int handCardInstanceId)
+        {
+            var guard = ValidateActiveMainPhase(player);
+            if (!guard.Success)
+            {
+                return guard;
+            }
+
+            var board = GetBoard(player);
+            var handIndex = FindCardIndex(board.InternalHand, handCardInstanceId);
+            if (handIndex < 0)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.CardNotInHand,
+                    $"Card instance {handCardInstanceId} is not in {player}'s hand."
+                );
+            }
+
+            var card = board.InternalHand[handIndex];
+            if (card.Definition.CardType != CardType.Field)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidCardType,
+                    "Only Field cards can be placed in the Field zone."
+                );
+            }
+
+            board.InternalHand.RemoveAt(handIndex);
+            string? replacedId = null;
+            if (board.FieldCard != null)
+            {
+                replacedId = board.FieldCard.Definition.Id;
+                board.InternalGraveyard.Add(board.FieldCard);
+            }
+
+            board.FieldCard = card;
+            EmitEvent(
+                new FieldCardActivatedEvent(
+                    NextSequence(),
+                    TurnNumber,
+                    CurrentPhase,
+                    player,
+                    card.InstanceId,
+                    card.Definition.Id,
+                    replacedId
+                )
+            );
+
+            ExecuteEffects(
+                player,
+                card.Definition.Effects,
+                EffectTrigger.OnActivate,
+                null,
+                null,
+                card.Definition.UniverseId
+            );
+
+            RecalculateAllBoardModifiers();
+            CheckLifePointVictory();
+            return ActionResult.Ok();
+        }
+
+        public ActionResult SetTrap(PlayerId player, int handCardInstanceId, int trapZoneIndex = -1)
+        {
+            var guard = ValidateActiveMainPhase(player);
+            if (!guard.Success)
+            {
+                return guard;
+            }
+
+            var board = GetBoard(player);
+            var handIndex = FindCardIndex(board.InternalHand, handCardInstanceId);
+            if (handIndex < 0)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.CardNotInHand,
+                    $"Card instance {handCardInstanceId} is not in {player}'s hand."
+                );
+            }
+
+            var card = board.InternalHand[handIndex];
+            if (card.Definition.CardType != CardType.Trap)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidCardType,
+                    "Only Trap cards can be set in Trap zones."
+                );
+            }
+
+            var idx = trapZoneIndex;
+            if (idx < 0)
+            {
+                idx = board.FindFirstEmptyTrapIndex();
+                if (idx < 0)
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.TrapZoneFull,
+                        "All Trap zones are already occupied."
+                    );
+                }
+            }
+            else if (idx >= Rules.TrapZoneCount)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Trap zone index {idx} is out of range."
+                );
+            }
+            else if (board.InternalTrapZones[idx] != null)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.ZoneOccupied,
+                    $"Trap zone {idx} is already occupied."
+                );
+            }
+
+            board.InternalHand.RemoveAt(handIndex);
+            board.InternalTrapZones[idx] = card;
+            board.InternalTrapSetTurns[idx] = TurnNumber;
+
+            EmitEvent(
+                new TrapSetEvent(
+                    NextSequence(),
+                    TurnNumber,
+                    CurrentPhase,
+                    player,
+                    idx,
+                    card.InstanceId,
+                    card.Definition.Id
+                )
+            );
+
+            return ActionResult.Ok();
+        }
+
         public ActionResult ActivateSpell(
             PlayerId player,
             int handCardInstanceId,
-            FieldSlot? targetFriendlySlot = null
+            FieldSlot? targetSlot = null
         )
         {
             var guard = ValidateActiveMainPhase(player);
@@ -711,6 +882,7 @@ namespace Realities.Core.Duel
             }
 
             var board = GetBoard(player);
+            var opponentBoard = GetBoard(player.Opponent());
             var handIndex = FindCardIndex(board.InternalHand, handCardInstanceId);
             if (handIndex < 0)
             {
@@ -730,7 +902,8 @@ namespace Realities.Core.Duel
             }
 
             var requiresFriendlyTarget = false;
-            var requiresOccupiedCharacter = false;
+            var requiresOccupiedFriendly = false;
+            var requiresEnemyTarget = false;
             for (var i = 0; i < card.Definition.Effects.Count; i++)
             {
                 var effect = card.Definition.Effects[i];
@@ -742,17 +915,29 @@ namespace Realities.Core.Duel
                 if (effect.RequiresFriendlyTarget)
                 {
                     requiresFriendlyTarget = true;
+                    if (
+                        effect.Action == EffectActionType.BoostAttack
+                        || effect.Action == EffectActionType.BoostDefense
+                        || effect.Action == EffectActionType.ModifyGeneric
+                        || effect.Action == EffectActionType.ModifyWeight
+                    )
+                    {
+                        requiresOccupiedFriendly = true;
+                    }
                 }
 
-                if (effect.Action == EffectActionType.BoostAttack)
+                if (effect.RequiresEnemyTarget)
                 {
-                    requiresOccupiedCharacter = true;
+                    requiresEnemyTarget = true;
                 }
             }
 
+            FieldSlot? friendlySlot = null;
+            FieldSlot? enemySlot = null;
+
             if (requiresFriendlyTarget)
             {
-                if (!targetFriendlySlot.HasValue)
+                if (!targetSlot.HasValue)
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidTarget,
@@ -760,24 +945,52 @@ namespace Realities.Core.Duel
                     );
                 }
 
-                if (!IsValidSlot(targetFriendlySlot.Value))
+                if (!IsValidSlot(targetSlot.Value))
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidZoneIndex,
-                        $"Target slot {targetFriendlySlot.Value} is out of range."
+                        $"Target slot {targetSlot.Value} is out of range."
                     );
                 }
 
-                if (
-                    requiresOccupiedCharacter
-                    && board.GetCharacter(targetFriendlySlot.Value) == null
-                )
+                if (requiresOccupiedFriendly && board.GetCharacter(targetSlot.Value) == null)
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidTarget,
-                        $"Target slot {targetFriendlySlot.Value} does not contain a character."
+                        $"Target slot {targetSlot.Value} does not contain a character."
                     );
                 }
+
+                friendlySlot = targetSlot.Value;
+            }
+
+            if (requiresEnemyTarget)
+            {
+                if (!targetSlot.HasValue)
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.InvalidTarget,
+                        "This spell requires an opponent field slot target."
+                    );
+                }
+
+                if (!IsValidSlot(targetSlot.Value))
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.InvalidZoneIndex,
+                        $"Target slot {targetSlot.Value} is out of range."
+                    );
+                }
+
+                if (opponentBoard.GetCharacter(targetSlot.Value) == null)
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.InvalidTarget,
+                        $"Opponent slot {targetSlot.Value} does not contain a character."
+                    );
+                }
+
+                enemySlot = targetSlot.Value;
             }
 
             board.InternalHand.RemoveAt(handIndex);
@@ -789,7 +1002,7 @@ namespace Realities.Core.Duel
                     player,
                     card.InstanceId,
                     card.Definition.Id,
-                    targetFriendlySlot
+                    targetSlot
                 )
             );
 
@@ -797,11 +1010,14 @@ namespace Realities.Core.Duel
                 player,
                 card.Definition.Effects,
                 EffectTrigger.OnActivate,
-                targetFriendlySlot,
+                friendlySlot,
+                enemySlot,
                 card.Definition.UniverseId
             );
 
             board.InternalGraveyard.Add(card);
+            RecalculateAllBoardModifiers();
+            CheckLifePointVictory();
             return ActionResult.Ok();
         }
 
@@ -825,7 +1041,11 @@ namespace Realities.Core.Duel
             return ActionResult.Ok();
         }
 
-        public ActionResult DeclareAttack(PlayerId player)
+        public ActionResult DeclareAttack(
+            PlayerId player,
+            int attackerActiveIndex = -1,
+            int? defenderActiveIndex = null
+        )
         {
             if (Status == DuelStatus.Finished)
             {
@@ -860,20 +1080,49 @@ namespace Realities.Core.Duel
             }
 
             var attackerBoard = GetBoard(player);
-            var attacker = attackerBoard.ActiveCharacter;
+            var resolvedAttackerIndex = attackerActiveIndex;
+            if (resolvedAttackerIndex < 0)
+            {
+                resolvedAttackerIndex = FindLightestReadyActiveIndex(attackerBoard);
+                if (resolvedAttackerIndex < 0)
+                {
+                    if (!attackerBoard.HasAnyActiveCharacters)
+                    {
+                        return ActionResult.Fail(
+                            ActionErrorCode.ActiveSlotEmpty,
+                            "You need an Active character to declare an attack."
+                        );
+                    }
+
+                    return ActionResult.Fail(
+                        ActionErrorCode.AlreadyAttacked,
+                        "No Active face-up character can attack right now."
+                    );
+                }
+            }
+            else if (resolvedAttackerIndex >= Rules.ActiveZoneCount)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Active index {resolvedAttackerIndex} is out of range."
+                );
+            }
+
+            var attackerSlot = FieldSlot.Active(resolvedAttackerIndex);
+            var attacker = attackerBoard.GetCharacter(attackerSlot);
             if (attacker == null)
             {
                 return ActionResult.Fail(
                     ActionErrorCode.ActiveSlotEmpty,
-                    "You need an Active character to declare an attack."
+                    $"No character found in {attackerSlot}."
                 );
             }
 
-            if (attacker.Position != BattlePosition.FaceUpAttack)
+            if (attacker.Position == BattlePosition.FaceDownDefense)
             {
                 return ActionResult.Fail(
-                    ActionErrorCode.CannotAttackInDefense,
-                    "Only an Active character in FaceUpAttack position can attack."
+                    ActionErrorCode.FaceDownCannotAttack,
+                    "A face-down character cannot declare an attack."
                 );
             }
 
@@ -881,25 +1130,39 @@ namespace Realities.Core.Duel
             {
                 return ActionResult.Fail(
                     ActionErrorCode.AlreadyAttacked,
-                    "Your Active character has already attacked this turn."
+                    "This Active character has already attacked this turn."
                 );
             }
 
             var opponent = player.Opponent();
             var defenderBoard = GetBoard(opponent);
-            var defender = defenderBoard.ActiveCharacter;
+            var validTargets = defenderBoard.GetValidAttackTargetSlots();
 
-            if (defender == null)
+            if (validTargets.Count == 0)
             {
                 attacker.HasAttackedThisTurn = true;
+                TryTriggerTraps(opponent, EffectTrigger.OnOpponentAttack, attackerSlot, null);
+
+                attacker = attackerBoard.GetCharacter(attackerSlot);
+                if (Status != DuelStatus.InProgress || attacker == null)
+                {
+                    return ActionResult.Ok();
+                }
+
+                var directWeight = attacker.CurrentWeight;
                 EmitEvent(
                     new AttackDeclaredEvent(
                         NextSequence(),
                         TurnNumber,
                         CurrentPhase,
                         player,
+                        attackerSlot,
                         attacker.Card.InstanceId,
                         true,
+                        null,
+                        null,
+                        false,
+                        directWeight,
                         null
                     )
                 );
@@ -916,7 +1179,10 @@ namespace Realities.Core.Duel
                         TurnNumber,
                         CurrentPhase,
                         player,
+                        attackerSlot,
+                        null,
                         true,
+                        false,
                         false,
                         false,
                         0,
@@ -928,19 +1194,43 @@ namespace Realities.Core.Duel
                 return ActionResult.Ok();
             }
 
-            attacker.HasAttackedThisTurn = true;
-            EmitEvent(
-                new AttackDeclaredEvent(
-                    NextSequence(),
-                    TurnNumber,
-                    CurrentPhase,
-                    player,
-                    attacker.Card.InstanceId,
-                    false,
-                    defender.Card.InstanceId
+            FieldSlot defenderSlot;
+            if (defenderActiveIndex.HasValue)
+            {
+                if (
+                    defenderActiveIndex.Value < 0
+                    || defenderActiveIndex.Value >= Rules.ActiveZoneCount
                 )
-            );
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.InvalidZoneIndex,
+                        $"Target active index {defenderActiveIndex.Value} is out of range."
+                    );
+                }
 
+                defenderSlot = FieldSlot.Active(defenderActiveIndex.Value);
+                if (!ContainsSlot(validTargets, defenderSlot))
+                {
+                    if (defenderBoard.GetCharacter(defenderSlot) != null)
+                    {
+                        return ActionResult.Fail(
+                            ActionErrorCode.TargetBlockedByTank,
+                            "You must defeat the opponent's Tank in front before attacking the Attacker behind it."
+                        );
+                    }
+
+                    return ActionResult.Fail(
+                        ActionErrorCode.InvalidTarget,
+                        $"Opponent slot {defenderSlot} is empty."
+                    );
+                }
+            }
+            else
+            {
+                defenderSlot = validTargets[0];
+            }
+
+            var defender = defenderBoard.GetCharacter(defenderSlot)!;
             if (defender.Position == BattlePosition.FaceDownDefense)
             {
                 defender.Position = BattlePosition.FaceUpDefense;
@@ -950,60 +1240,95 @@ namespace Realities.Core.Duel
                         TurnNumber,
                         CurrentPhase,
                         opponent,
-                        FieldSlot.Active,
+                        defenderSlot,
                         defender.Card.InstanceId,
                         BattlePosition.FaceDownDefense,
                         BattlePosition.FaceUpDefense
                     )
                 );
+                RecalculateAllBoardModifiers();
             }
 
-            var attackerDestroyed = false;
-            var defenderDestroyed = false;
-            var damageToAttackerPlayer = 0;
-            var damageToDefenderPlayer = 0;
-            var attackerAtk = attacker.CurrentAttack;
+            attacker.HasAttackedThisTurn = true;
+            TryTriggerTraps(opponent, EffectTrigger.OnOpponentAttack, attackerSlot, defenderSlot);
 
-            if (defender.Position == BattlePosition.FaceUpAttack)
+            if (Status != DuelStatus.InProgress)
             {
-                var defenderAtk = defender.CurrentAttack;
-                if (attackerAtk > defenderAtk)
+                return ActionResult.Ok();
+            }
+
+            attacker = attackerBoard.GetCharacter(attackerSlot);
+            defender = defenderBoard.GetCharacter(defenderSlot);
+            if (attacker == null || defender == null)
+            {
+                return ActionResult.Ok();
+            }
+
+            var attackerWeight = attacker.CurrentWeight;
+            var defenderWeight = defender.CurrentWeight;
+            var defenderStruckFirst = defenderWeight < attackerWeight;
+
+            EmitEvent(
+                new AttackDeclaredEvent(
+                    NextSequence(),
+                    TurnNumber,
+                    CurrentPhase,
+                    player,
+                    attackerSlot,
+                    attacker.Card.InstanceId,
+                    false,
+                    defenderSlot,
+                    defender.Card.InstanceId,
+                    defenderStruckFirst,
+                    attackerWeight,
+                    defenderWeight
+                )
+            );
+
+            var first = defenderStruckFirst ? defender : attacker;
+            var second = defenderStruckFirst ? attacker : defender;
+
+            var firstDestroyed = false;
+            var secondDestroyed = false;
+            var damageToFirstOwner = 0;
+            var damageToSecondOwner = 0;
+
+            // Strike 1: lighter (faster) unit attacks first!
+            if (first.CurrentAttack > second.CurrentDefense)
+            {
+                secondDestroyed = true;
+                if (second.IsAttacker)
                 {
-                    defenderDestroyed = true;
-                    damageToDefenderPlayer = attackerAtk - defenderAtk;
-                }
-                else if (attackerAtk < defenderAtk)
-                {
-                    attackerDestroyed = true;
-                    damageToAttackerPlayer = defenderAtk - attackerAtk;
-                }
-                else if (attackerAtk > 0)
-                {
-                    attackerDestroyed = true;
-                    defenderDestroyed = true;
+                    damageToSecondOwner = first.CurrentAttack - second.CurrentDefense;
                 }
             }
-            else
+            else if (second.CurrentAttack > first.CurrentDefense)
             {
-                var defenderDef = defender.CurrentDefense;
-                if (attackerAtk > defenderDef)
+                // Strike 2: surviving unit counter-strikes!
+                firstDestroyed = true;
+                if (first.IsAttacker)
                 {
-                    defenderDestroyed = true;
-                }
-                else if (attackerAtk < defenderDef)
-                {
-                    damageToAttackerPlayer = defenderDef - attackerAtk;
+                    damageToFirstOwner = second.CurrentAttack - first.CurrentDefense;
                 }
             }
+
+            var attackerDestroyed = defenderStruckFirst ? secondDestroyed : firstDestroyed;
+            var defenderDestroyed = defenderStruckFirst ? firstDestroyed : secondDestroyed;
+            var damageToAttackerPlayer = defenderStruckFirst
+                ? damageToSecondOwner
+                : damageToFirstOwner;
+            var damageToDefenderPlayer = defenderStruckFirst
+                ? damageToFirstOwner
+                : damageToSecondOwner;
 
             if (attackerDestroyed)
             {
-                DestroyCharacter(player, FieldSlot.Active);
+                DestroyCharacter(player, attackerSlot);
             }
 
             if (defenderDestroyed)
             {
-                DestroyCharacter(opponent, FieldSlot.Active);
+                DestroyCharacter(opponent, defenderSlot);
             }
 
             if (damageToAttackerPlayer > 0)
@@ -1022,7 +1347,10 @@ namespace Realities.Core.Duel
                     TurnNumber,
                     CurrentPhase,
                     player,
+                    attackerSlot,
+                    defenderSlot,
                     false,
+                    defenderStruckFirst,
                     attackerDestroyed,
                     defenderDestroyed,
                     damageToAttackerPlayer,
@@ -1030,6 +1358,7 @@ namespace Realities.Core.Duel
                 )
             );
 
+            RecalculateAllBoardModifiers();
             CheckLifePointVictory();
             return ActionResult.Ok();
         }
@@ -1132,6 +1461,115 @@ namespace Realities.Core.Duel
             return ActionResult.Ok();
         }
 
+        private ActionResult ValidateTributes(
+            PlayerBoard board,
+            CardDefinition card,
+            int requiredCost,
+            IReadOnlyList<FieldSlot> tributes
+        )
+        {
+            if (requiredCost == 0)
+            {
+                if (tributes.Count != 0)
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.InvalidTributeCount,
+                        $"Card '{card.Name}' has cost 0 and does not accept sacrifices."
+                    );
+                }
+
+                return ActionResult.Ok();
+            }
+
+            var seenSlots = new HashSet<FieldSlot>();
+            var values = new List<int>(tributes.Count);
+            var isActiveFlags = new List<bool>(tributes.Count);
+            var totalValue = 0;
+            var activeCount = 0;
+            var benchValue = 0;
+
+            for (var i = 0; i < tributes.Count; i++)
+            {
+                var tributeSlot = tributes[i];
+                if (!IsValidSlot(tributeSlot))
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.InvalidZoneIndex,
+                        $"Tribute slot {tributeSlot} is out of range."
+                    );
+                }
+
+                if (!seenSlots.Add(tributeSlot))
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.DuplicateTributeTarget,
+                        $"Tribute slot {tributeSlot} was specified more than once."
+                    );
+                }
+
+                var unit = board.GetCharacter(tributeSlot);
+                if (unit == null)
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.InvalidTributeTarget,
+                        $"Tribute slot {tributeSlot} does not contain a character."
+                    );
+                }
+
+                var val = unit.EffectiveTributeValue;
+                values.Add(val);
+                isActiveFlags.Add(tributeSlot.IsActive);
+                totalValue += val;
+                if (tributeSlot.IsActive)
+                {
+                    activeCount++;
+                }
+                else
+                {
+                    benchValue += val;
+                }
+            }
+
+            if (requiredCost == 4 && (activeCount < Rules.ActiveZoneCount || benchValue < 2))
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.CostFourRequiresBothActivesAndTwoBench,
+                    $"Card '{card.Name}' (Cost 4) requires sacrificing BOTH Active cards and at least 2 Bench cards (total Bench value >= 2)."
+                );
+            }
+
+            if (totalValue < requiredCost)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidTributeCount,
+                    $"Card '{card.Name}' requires {requiredCost} sacrifice value, but only {totalValue} was provided."
+                );
+            }
+
+            for (var i = 0; i < tributes.Count; i++)
+            {
+                var valWithout = totalValue - values[i];
+                var activeWithout = activeCount - (isActiveFlags[i] ? 1 : 0);
+                var benchWithout = benchValue - (isActiveFlags[i] ? 0 : values[i]);
+
+                var satisfiesWithout = valWithout >= requiredCost;
+                if (satisfiesWithout && requiredCost == 4)
+                {
+                    satisfiesWithout = activeWithout >= Rules.ActiveZoneCount && benchWithout >= 2;
+                }
+
+                if (satisfiesWithout)
+                {
+                    return ActionResult.Fail(
+                        ActionErrorCode.ExcessTributesProvided,
+                        $"Too many sacrifices provided for '{card.Name}'."
+                    );
+                }
+            }
+
+            return ActionResult.Ok();
+        }
+
         private ActionResult ValidateActiveMainPhase(PlayerId player)
         {
             if (Status == DuelStatus.Finished)
@@ -1221,14 +1659,110 @@ namespace Realities.Core.Duel
             }
         }
 
+        private void TryTriggerTraps(
+            PlayerId trapOwner,
+            EffectTrigger trigger,
+            FieldSlot? enemySlot,
+            FieldSlot? friendlySlot
+        )
+        {
+            if (Status != DuelStatus.InProgress)
+            {
+                return;
+            }
+
+            var board = GetBoard(trapOwner);
+            var enemyBoard = GetBoard(trapOwner.Opponent());
+
+            for (var i = 0; i < board.InternalTrapZones.Length; i++)
+            {
+                if (!board.IsTrapArmed(i, TurnNumber))
+                {
+                    continue;
+                }
+
+                var trap = board.InternalTrapZones[i]!;
+                var matchesTrigger = false;
+                var targetsValid = true;
+                for (var e = 0; e < trap.Definition.Effects.Count; e++)
+                {
+                    var eff = trap.Definition.Effects[e];
+                    if (eff.Trigger != trigger)
+                    {
+                        continue;
+                    }
+
+                    matchesTrigger = true;
+                    if (
+                        eff.RequiresFriendlyTarget
+                        && (
+                            !friendlySlot.HasValue || board.GetCharacter(friendlySlot.Value) == null
+                        )
+                    )
+                    {
+                        targetsValid = false;
+                        break;
+                    }
+
+                    if (
+                        eff.RequiresEnemyTarget
+                        && (!enemySlot.HasValue || enemyBoard.GetCharacter(enemySlot.Value) == null)
+                    )
+                    {
+                        targetsValid = false;
+                        break;
+                    }
+                }
+
+                if (!matchesTrigger || !targetsValid)
+                {
+                    continue;
+                }
+
+                board.InternalTrapZones[i] = null;
+                board.InternalTrapSetTurns[i] = 0;
+
+                EmitEvent(
+                    new TrapTriggeredEvent(
+                        NextSequence(),
+                        TurnNumber,
+                        CurrentPhase,
+                        trapOwner,
+                        i,
+                        trap.InstanceId,
+                        trap.Definition.Id,
+                        friendlySlot ?? enemySlot
+                    )
+                );
+
+                ExecuteEffects(
+                    trapOwner,
+                    trap.Definition.Effects,
+                    trigger,
+                    friendlySlot,
+                    enemySlot,
+                    trap.Definition.UniverseId
+                );
+
+                board.InternalGraveyard.Add(trap);
+                RecalculateAllBoardModifiers();
+                CheckLifePointVictory();
+                return;
+            }
+        }
+
         private void ExecuteEffects(
             PlayerId owner,
             IReadOnlyList<CardEffectDefinition> effects,
             EffectTrigger trigger,
             FieldSlot? targetFriendlySlot,
+            FieldSlot? targetEnemySlot,
             string? sourceUniverseId
         )
         {
+            var friendlyBoard = GetBoard(owner);
+            var enemyBoard = GetBoard(owner.Opponent());
+
             for (var i = 0; i < effects.Count; i++)
             {
                 if (Status == DuelStatus.Finished)
@@ -1257,26 +1791,105 @@ namespace Realities.Core.Duel
                     case EffectActionType.BoostAttack:
                         if (targetFriendlySlot.HasValue)
                         {
-                            var board = GetBoard(owner);
-                            var target = board.GetCharacter(targetFriendlySlot.Value);
-                            if (target != null)
-                            {
-                                target.AttackModifier += effect.Amount;
-                                EmitEvent(
-                                    new StatsModifiedEvent(
-                                        NextSequence(),
-                                        TurnNumber,
-                                        CurrentPhase,
-                                        owner,
-                                        targetFriendlySlot.Value,
-                                        target.Card.InstanceId,
-                                        effect.Amount,
-                                        0,
-                                        target.CurrentAttack,
-                                        target.CurrentDefense
-                                    )
-                                );
-                            }
+                            ApplyModifier(
+                                owner,
+                                friendlyBoard,
+                                targetFriendlySlot.Value,
+                                atkDelta: effect.Amount,
+                                defDelta: 0,
+                                genDelta: 0,
+                                weightDelta: 0
+                            );
+                        }
+
+                        break;
+                    case EffectActionType.BoostDefense:
+                        if (targetFriendlySlot.HasValue)
+                        {
+                            ApplyModifier(
+                                owner,
+                                friendlyBoard,
+                                targetFriendlySlot.Value,
+                                atkDelta: 0,
+                                defDelta: effect.Amount,
+                                genDelta: 0,
+                                weightDelta: 0
+                            );
+                        }
+
+                        break;
+                    case EffectActionType.ModifyGeneric:
+                        if (targetFriendlySlot.HasValue)
+                        {
+                            ApplyModifier(
+                                owner,
+                                friendlyBoard,
+                                targetFriendlySlot.Value,
+                                atkDelta: 0,
+                                defDelta: 0,
+                                genDelta: effect.Amount,
+                                weightDelta: 0
+                            );
+                        }
+
+                        break;
+                    case EffectActionType.ModifyWeight:
+                        if (targetFriendlySlot.HasValue)
+                        {
+                            ApplyModifier(
+                                owner,
+                                friendlyBoard,
+                                targetFriendlySlot.Value,
+                                atkDelta: 0,
+                                defDelta: 0,
+                                genDelta: 0,
+                                weightDelta: effect.Amount
+                            );
+                        }
+
+                        break;
+                    case EffectActionType.ModifyOpponentAttack:
+                        if (targetEnemySlot.HasValue)
+                        {
+                            ApplyModifier(
+                                owner.Opponent(),
+                                enemyBoard,
+                                targetEnemySlot.Value,
+                                atkDelta: effect.Amount,
+                                defDelta: 0,
+                                genDelta: 0,
+                                weightDelta: 0
+                            );
+                        }
+
+                        break;
+                    case EffectActionType.ModifyOpponentDefense:
+                        if (targetEnemySlot.HasValue)
+                        {
+                            ApplyModifier(
+                                owner.Opponent(),
+                                enemyBoard,
+                                targetEnemySlot.Value,
+                                atkDelta: 0,
+                                defDelta: effect.Amount,
+                                genDelta: 0,
+                                weightDelta: 0
+                            );
+                        }
+
+                        break;
+                    case EffectActionType.ModifyOpponentWeight:
+                        if (targetEnemySlot.HasValue)
+                        {
+                            ApplyModifier(
+                                owner.Opponent(),
+                                enemyBoard,
+                                targetEnemySlot.Value,
+                                atkDelta: 0,
+                                defDelta: 0,
+                                genDelta: 0,
+                                weightDelta: effect.Amount
+                            );
                         }
 
                         break;
@@ -1287,12 +1900,52 @@ namespace Realities.Core.Duel
                                 ? effect.TargetUniverseId
                                 : sourceUniverseId;
                             SetSlotTerrain(owner, targetFriendlySlot.Value, newUniverse);
-                            RecalculateTerrainCombos(owner);
+                            RecalculateAllBoardModifiers();
                         }
 
                         break;
                 }
             }
+        }
+
+        private void ApplyModifier(
+            PlayerId targetOwner,
+            PlayerBoard targetBoard,
+            FieldSlot slot,
+            int atkDelta,
+            int defDelta,
+            int genDelta,
+            int weightDelta
+        )
+        {
+            var target = targetBoard.GetCharacter(slot);
+            if (target == null)
+            {
+                return;
+            }
+
+            target.ExplicitAttackModifier += atkDelta;
+            target.ExplicitDefenseModifier += defDelta;
+            target.ExplicitGenericModifier += genDelta;
+            target.ExplicitWeightModifier += weightDelta;
+
+            EmitEvent(
+                new StatsModifiedEvent(
+                    NextSequence(),
+                    TurnNumber,
+                    CurrentPhase,
+                    targetOwner,
+                    slot,
+                    target.Card.InstanceId,
+                    atkDelta,
+                    defDelta,
+                    genDelta,
+                    weightDelta,
+                    target.CurrentAttack,
+                    target.CurrentDefense,
+                    target.CurrentWeight
+                )
+            );
         }
 
         private void SetSlotTerrain(PlayerId player, FieldSlot slot, string? newUniverseId)
@@ -1318,10 +1971,146 @@ namespace Realities.Core.Duel
             );
         }
 
+        private void RecalculateAllBoardModifiers()
+        {
+            ClearFieldModifiers(_boards[0]);
+            ClearFieldModifiers(_boards[1]);
+
+            ApplyFieldCardPassives(PlayerId.PlayerOne);
+            ApplyFieldCardPassives(PlayerId.PlayerTwo);
+
+            RecalculateTerrainCombos(PlayerId.PlayerOne);
+            RecalculateTerrainCombos(PlayerId.PlayerTwo);
+        }
+
+        private static void ClearFieldModifiers(PlayerBoard board)
+        {
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                var unit = board.ActiveZones[a];
+                if (unit != null)
+                {
+                    unit.FieldGenericBonus = 0;
+                    unit.FieldAttackBonus = 0;
+                    unit.FieldDefenseBonus = 0;
+                    unit.FieldWeightModifier = 0;
+                }
+            }
+
+            for (var b = 0; b < board.BenchZones.Count; b++)
+            {
+                var unit = board.BenchZones[b];
+                if (unit != null)
+                {
+                    unit.FieldGenericBonus = 0;
+                    unit.FieldAttackBonus = 0;
+                    unit.FieldDefenseBonus = 0;
+                    unit.FieldWeightModifier = 0;
+                }
+            }
+        }
+
+        private void ApplyFieldCardPassives(PlayerId owner)
+        {
+            var ownerBoard = GetBoard(owner);
+            var fieldCard = ownerBoard.FieldCard;
+            if (fieldCard == null)
+            {
+                return;
+            }
+
+            var opponentBoard = GetBoard(owner.Opponent());
+            var effects = fieldCard.Definition.Effects;
+            for (var i = 0; i < effects.Count; i++)
+            {
+                var eff = effects[i];
+                if (eff.Trigger != EffectTrigger.PassiveField)
+                {
+                    continue;
+                }
+
+                var isEnemyEffect =
+                    eff.Action == EffectActionType.ModifyOpponentAttack
+                    || eff.Action == EffectActionType.ModifyOpponentDefense
+                    || eff.Action == EffectActionType.ModifyOpponentWeight;
+
+                var targetBoard = isEnemyEffect ? opponentBoard : ownerBoard;
+                ApplyPassiveToBoard(targetBoard, eff);
+            }
+        }
+
+        private static void ApplyPassiveToBoard(PlayerBoard board, CardEffectDefinition eff)
+        {
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                ApplyPassiveToUnit(board.ActiveZones[a], eff);
+            }
+
+            for (var b = 0; b < board.BenchZones.Count; b++)
+            {
+                ApplyPassiveToUnit(board.BenchZones[b], eff);
+            }
+        }
+
+        private static void ApplyPassiveToUnit(FieldCharacter? unit, CardEffectDefinition eff)
+        {
+            if (unit == null)
+            {
+                return;
+            }
+
+            if (
+                !string.IsNullOrEmpty(eff.TargetUniverseId)
+                && !string.Equals(
+                    unit.Card.Definition.UniverseId,
+                    eff.TargetUniverseId,
+                    StringComparison.Ordinal
+                )
+            )
+            {
+                return;
+            }
+
+            if (
+                !string.IsNullOrEmpty(eff.TargetRace)
+                && !string.Equals(
+                    unit.Card.Definition.Race,
+                    eff.TargetRace,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                return;
+            }
+
+            switch (eff.Action)
+            {
+                case EffectActionType.BoostAttack:
+                case EffectActionType.ModifyOpponentAttack:
+                    unit.FieldAttackBonus += eff.Amount;
+                    break;
+                case EffectActionType.BoostDefense:
+                case EffectActionType.ModifyOpponentDefense:
+                    unit.FieldDefenseBonus += eff.Amount;
+                    break;
+                case EffectActionType.ModifyGeneric:
+                    unit.FieldGenericBonus += eff.Amount;
+                    break;
+                case EffectActionType.ModifyWeight:
+                case EffectActionType.ModifyOpponentWeight:
+                    unit.FieldWeightModifier += eff.Amount;
+                    break;
+            }
+        }
+
         private void RecalculateTerrainCombos(PlayerId player)
         {
             var board = GetBoard(player);
-            RecalculateSlotCombo(player, board, FieldSlot.Active);
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                RecalculateSlotCombo(player, board, FieldSlot.Active(a));
+            }
+
             for (var b = 0; b < board.BenchZones.Count; b++)
             {
                 RecalculateSlotCombo(player, board, FieldSlot.Bench(b));
@@ -1345,8 +2134,10 @@ namespace Realities.Core.Duel
                     StringComparison.Ordinal
                 );
 
+            var genBonus = 0;
             var atkBonus = 0;
             var defBonus = 0;
+            var weightMod = 0;
             var hasResonance = false;
 
             if (
@@ -1355,8 +2146,10 @@ namespace Realities.Core.Duel
                 && universe != null
             )
             {
+                genBonus = universe.TerrainGenericBonus;
                 atkBonus = universe.TerrainAttackBonus;
                 defBonus = universe.TerrainDefenseBonus;
+                weightMod = universe.TerrainWeightModifier;
 
                 if (slot.IsActive)
                 {
@@ -1371,7 +2164,7 @@ namespace Realities.Core.Duel
                         )
                         {
                             hasResonance = true;
-                            atkBonus += Rules.TerrainResonanceAttackBonus;
+                            genBonus += Rules.TerrainResonanceGenericBonus;
                             break;
                         }
                     }
@@ -1379,14 +2172,18 @@ namespace Realities.Core.Duel
             }
 
             if (
-                character.TerrainAttackBonus != atkBonus
+                character.TerrainGenericBonus != genBonus
+                || character.TerrainAttackBonus != atkBonus
                 || character.TerrainDefenseBonus != defBonus
+                || character.TerrainWeightModifier != weightMod
                 || character.HasTerrainAffinity != hasAffinity
                 || character.HasTerrainResonance != hasResonance
             )
             {
+                character.TerrainGenericBonus = genBonus;
                 character.TerrainAttackBonus = atkBonus;
                 character.TerrainDefenseBonus = defBonus;
+                character.TerrainWeightModifier = weightMod;
                 character.HasTerrainAffinity = hasAffinity;
                 character.HasTerrainResonance = hasResonance;
 
@@ -1398,8 +2195,10 @@ namespace Realities.Core.Duel
                         player,
                         slot,
                         character.Card.InstanceId,
+                        genBonus,
                         atkBonus,
                         defBonus,
+                        weightMod,
                         hasAffinity,
                         hasResonance
                     )
@@ -1478,8 +2277,47 @@ namespace Realities.Core.Duel
 
         private bool IsValidSlot(FieldSlot slot)
         {
-            return slot.IsActive
-                || (slot.BenchIndex >= 0 && slot.BenchIndex < Rules.BenchZoneCount);
+            if (slot.IsActive)
+            {
+                return slot.Index >= 0 && slot.Index < Rules.ActiveZoneCount;
+            }
+
+            return slot.Index >= 0 && slot.Index < Rules.BenchZoneCount;
+        }
+
+        private static int FindLightestReadyActiveIndex(PlayerBoard board)
+        {
+            var bestIndex = -1;
+            var bestWeight = int.MaxValue;
+            for (var i = 0; i < board.ActiveZones.Count; i++)
+            {
+                var unit = board.ActiveZones[i];
+                if (
+                    unit != null
+                    && unit.Position != BattlePosition.FaceDownDefense
+                    && !unit.HasAttackedThisTurn
+                    && unit.CurrentWeight < bestWeight
+                )
+                {
+                    bestWeight = unit.CurrentWeight;
+                    bestIndex = i;
+                }
+            }
+
+            return bestIndex;
+        }
+
+        private static bool ContainsSlot(IReadOnlyList<FieldSlot> slots, FieldSlot target)
+        {
+            for (var i = 0; i < slots.Count; i++)
+            {
+                if (slots[i] == target)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private int NextSequence()
@@ -1521,8 +2359,9 @@ namespace Realities.Core.Duel
                 playerId,
                 setup.Name,
                 rules.StartingLifePoints,
+                rules.ActiveZoneCount,
                 rules.BenchZoneCount,
-                rules.SupportZoneCount
+                rules.TrapZoneCount
             );
 
             for (var i = 0; i < setup.DeckCardIds.Count; i++)

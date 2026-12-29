@@ -33,6 +33,8 @@ namespace Realities.Core.AI
 
             if (engine.CurrentPhase == DuelPhase.Main)
             {
+                TryPlayFieldCard(engine, aiPlayer);
+                TrySetTraps(engine, aiPlayer);
                 TryPromoteStrongestBench(engine, aiPlayer);
                 TryPlayBestCharacter(engine, aiPlayer);
                 TryActivateUsefulSpells(engine, aiPlayer);
@@ -42,11 +44,13 @@ namespace Realities.Core.AI
                     return;
                 }
 
-                // A draw spell may have unlocked a stronger summon if we haven't summoned yet.
+                TryPlayFieldCard(engine, aiPlayer);
+                TrySetTraps(engine, aiPlayer);
+                TryPromoteStrongestBench(engine, aiPlayer);
                 TryPlayBestCharacter(engine, aiPlayer);
                 TryTransformCharacters(engine, aiPlayer);
                 TrySwitchStrongerBenchToActive(engine, aiPlayer);
-                TryPutActiveInAttackPosition(engine, aiPlayer);
+                TryOptimizeActiveStances(engine, aiPlayer);
             }
 
             if (engine.Status != DuelStatus.InProgress)
@@ -54,18 +58,7 @@ namespace Realities.Core.AI
                 return;
             }
 
-            if (ShouldAttack(engine, aiPlayer))
-            {
-                if (engine.CurrentPhase == DuelPhase.Main)
-                {
-                    engine.EnterBattlePhase(aiPlayer);
-                }
-
-                if (engine.CurrentPhase == DuelPhase.Battle)
-                {
-                    engine.DeclareAttack(aiPlayer);
-                }
-            }
+            TryPerformAttacks(engine, aiPlayer);
 
             if (engine.Status == DuelStatus.InProgress)
             {
@@ -73,29 +66,86 @@ namespace Realities.Core.AI
             }
         }
 
-        private static void TryPromoteStrongestBench(DuelEngine engine, PlayerId aiPlayer)
+        private static void TryPlayFieldCard(DuelEngine engine, PlayerId aiPlayer)
         {
             var board = engine.GetBoard(aiPlayer);
-            if (board.ActiveCharacter != null)
+            if (board.FieldCard != null)
             {
                 return;
             }
 
-            var bestBenchIndex = -1;
-            var bestAttack = -1;
-            for (var i = 0; i < board.BenchZones.Count; i++)
+            for (var i = 0; i < board.Hand.Count; i++)
             {
-                var candidate = board.BenchZones[i];
-                if (candidate != null && candidate.CurrentAttack > bestAttack)
+                var card = board.Hand[i];
+                if (card.Definition.CardType == CardType.Field)
                 {
-                    bestAttack = candidate.CurrentAttack;
-                    bestBenchIndex = i;
+                    engine.ActivateFieldCard(aiPlayer, card.InstanceId);
+                    return;
                 }
             }
+        }
 
-            if (bestBenchIndex >= 0)
+        private static void TrySetTraps(DuelEngine engine, PlayerId aiPlayer)
+        {
+            var board = engine.GetBoard(aiPlayer);
+            while (board.FindFirstEmptyTrapIndex() >= 0)
             {
-                engine.PromoteFromBench(aiPlayer, bestBenchIndex);
+                CardInstance? trap = null;
+                for (var i = 0; i < board.Hand.Count; i++)
+                {
+                    if (board.Hand[i].Definition.CardType == CardType.Trap)
+                    {
+                        trap = board.Hand[i];
+                        break;
+                    }
+                }
+
+                if (trap == null)
+                {
+                    return;
+                }
+
+                var result = engine.SetTrap(aiPlayer, trap.InstanceId);
+                if (!result.Success)
+                {
+                    return;
+                }
+            }
+        }
+
+        private static void TryPromoteStrongestBench(DuelEngine engine, PlayerId aiPlayer)
+        {
+            var board = engine.GetBoard(aiPlayer);
+            while (board.FindFirstEmptyActiveIndex() >= 0)
+            {
+                var bestBenchIndex = -1;
+                var bestScore = -1;
+                for (var i = 0; i < board.BenchZones.Count; i++)
+                {
+                    var candidate = board.BenchZones[i];
+                    if (candidate == null)
+                    {
+                        continue;
+                    }
+
+                    var score = Math.Max(candidate.CurrentAttack, candidate.CurrentDefense);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestBenchIndex = i;
+                    }
+                }
+
+                if (bestBenchIndex < 0)
+                {
+                    return;
+                }
+
+                var res = engine.PromoteFromBench(aiPlayer, bestBenchIndex);
+                if (!res.Success)
+                {
+                    return;
+                }
             }
         }
 
@@ -107,43 +157,66 @@ namespace Realities.Core.AI
                 return;
             }
 
-            var occupiedSlots = GetOccupiedSlotsByAscendingAttack(board);
             CardInstance? bestCard = null;
-            var bestAttack = -1;
-            var bestRequiredTributes = 0;
+            List<FieldSlot>? bestTributes = null;
+            var bestScore = -1;
 
             for (var i = 0; i < board.Hand.Count; i++)
             {
                 var card = board.Hand[i];
-                if (card.Definition.CardType != CardType.Character)
+                if (!card.Definition.IsUnit)
                 {
                     continue;
                 }
 
                 var required = engine.Rules.GetRequiredTributes(card.Definition);
-                if (required > occupiedSlots.Count)
+                if (!TryBuildTributes(board, engine.Rules, required, out var tributes))
                 {
                     continue;
                 }
 
-                if (required > 0)
+                if (
+                    required == 0
+                    && board.FindFirstEmptyActiveIndex() < 0
+                    && board.FindFirstEmptyBenchIndex() < 0
+                )
                 {
-                    var highestTributeAttack = occupiedSlots[required - 1].Attack;
-                    if (card.Definition.Attack <= highestTributeAttack)
+                    continue;
+                }
+
+                if (required > 0 && tributes != null)
+                {
+                    var maxSacrificePower = 0;
+                    for (var t = 0; t < tributes.Count; t++)
+                    {
+                        var unit = board.GetCharacter(tributes[t]);
+                        if (unit != null)
+                        {
+                            var pwr = Math.Max(
+                                unit.Card.Definition.Attack,
+                                unit.Card.Definition.Defense
+                            );
+                            if (pwr > maxSacrificePower)
+                            {
+                                maxSacrificePower = pwr;
+                            }
+                        }
+                    }
+
+                    var newPower = Math.Max(card.Definition.Attack, card.Definition.Defense);
+                    if (newPower <= maxSacrificePower && required < 4)
                     {
                         continue;
                     }
                 }
-                else if (board.ActiveCharacter != null && FindFirstEmptyBenchIndex(board) < 0)
-                {
-                    continue;
-                }
 
-                if (card.Definition.Attack > bestAttack)
+                var score =
+                    Math.Max(card.Definition.Attack, card.Definition.Defense) + required * 100;
+                if (score > bestScore)
                 {
-                    bestAttack = card.Definition.Attack;
+                    bestScore = score;
                     bestCard = card;
-                    bestRequiredTributes = required;
+                    bestTributes = tributes;
                 }
             }
 
@@ -152,56 +225,193 @@ namespace Realities.Core.AI
                 return;
             }
 
-            if (bestRequiredTributes == 0)
-            {
-                var targetSlot =
-                    board.ActiveCharacter == null
-                        ? FieldSlot.Active
-                        : FieldSlot.Bench(FindFirstEmptyBenchIndex(board));
-                engine.SummonCharacter(
-                    aiPlayer,
-                    bestCard.InstanceId,
-                    targetSlot,
-                    BattlePosition.FaceUpAttack
-                );
-                return;
-            }
+            FieldSlot targetSlot;
+            var emptyActive = board.FindFirstEmptyActiveIndex();
+            var emptyBench = board.FindFirstEmptyBenchIndex();
 
-            var tributeSlots = new List<FieldSlot>(bestRequiredTributes);
-            var activeWillBeTributed = false;
-            for (var i = 0; i < bestRequiredTributes; i++)
+            if (bestTributes != null && bestTributes.Count > 0)
             {
-                var slot = occupiedSlots[i].Slot;
-                tributeSlots.Add(slot);
-                if (slot.IsActive)
+                FieldSlot? freedActive = null;
+                for (var i = 0; i < bestTributes.Count; i++)
                 {
-                    activeWillBeTributed = true;
+                    if (bestTributes[i].IsActive)
+                    {
+                        freedActive = bestTributes[i];
+                        break;
+                    }
                 }
-            }
 
-            FieldSlot summonSlot;
-            if (board.ActiveCharacter == null || activeWillBeTributed)
-            {
-                summonSlot = FieldSlot.Active;
+                if (emptyActive >= 0)
+                {
+                    targetSlot = FieldSlot.Active(emptyActive);
+                }
+                else if (freedActive.HasValue)
+                {
+                    targetSlot = freedActive.Value;
+                }
+                else if (emptyBench >= 0)
+                {
+                    targetSlot = FieldSlot.Bench(emptyBench);
+                }
+                else
+                {
+                    targetSlot = bestTributes[0];
+                }
             }
             else
             {
-                var emptyBench = FindFirstEmptyBenchIndex(board);
-                summonSlot = emptyBench >= 0 ? FieldSlot.Bench(emptyBench) : tributeSlots[0];
+                targetSlot =
+                    emptyActive >= 0 ? FieldSlot.Active(emptyActive) : FieldSlot.Bench(emptyBench);
             }
 
-            engine.SummonCharacter(
-                aiPlayer,
-                bestCard.InstanceId,
-                summonSlot,
-                BattlePosition.FaceUpAttack,
-                tributeSlots
-            );
+            var hasOtherActive = false;
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                if (board.ActiveZones[a] != null && (!targetSlot.IsActive || targetSlot.Index != a))
+                {
+                    hasOtherActive = true;
+                    break;
+                }
+            }
+
+            var preferTank =
+                targetSlot.IsActive
+                && bestCard.Definition.Defense >= bestCard.Definition.Attack + 300
+                && (hasOtherActive || board.LifePoints <= 2000);
+            var pos = preferTank ? BattlePosition.FaceUpDefense : BattlePosition.FaceUpAttack;
+
+            engine.SummonCharacter(aiPlayer, bestCard.InstanceId, targetSlot, pos, bestTributes);
+        }
+
+        private static bool TryBuildTributes(
+            PlayerBoard board,
+            DuelRules rules,
+            int requiredCost,
+            out List<FieldSlot>? tributes
+        )
+        {
+            tributes = null;
+            if (requiredCost == 0)
+            {
+                tributes = new List<FieldSlot>();
+                return true;
+            }
+
+            var actives = new List<SlotEntry>();
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                var unit = board.ActiveZones[a];
+                if (unit != null)
+                {
+                    actives.Add(
+                        new SlotEntry(
+                            FieldSlot.Active(a),
+                            Math.Max(unit.CurrentAttack, unit.CurrentDefense),
+                            unit.EffectiveTributeValue
+                        )
+                    );
+                }
+            }
+
+            var benches = new List<SlotEntry>();
+            for (var b = 0; b < board.BenchZones.Count; b++)
+            {
+                var unit = board.BenchZones[b];
+                if (unit != null)
+                {
+                    benches.Add(
+                        new SlotEntry(
+                            FieldSlot.Bench(b),
+                            Math.Max(unit.CurrentAttack, unit.CurrentDefense),
+                            unit.EffectiveTributeValue
+                        )
+                    );
+                }
+            }
+
+            benches.Sort((x, y) => x.Power.CompareTo(y.Power));
+            actives.Sort((x, y) => x.Power.CompareTo(y.Power));
+
+            if (requiredCost == 4)
+            {
+                if (actives.Count < rules.ActiveZoneCount)
+                {
+                    return false;
+                }
+
+                var selected = new List<FieldSlot>(actives.Count + 2);
+                for (var i = 0; i < actives.Count; i++)
+                {
+                    selected.Add(actives[i].Slot);
+                }
+
+                var benchVal = 0;
+                for (var i = 0; i < benches.Count && benchVal < 2; i++)
+                {
+                    selected.Add(benches[i].Slot);
+                    benchVal += benches[i].TributeValue;
+                }
+
+                if (benchVal < 2)
+                {
+                    return false;
+                }
+
+                tributes = selected;
+                return true;
+            }
+
+            // Prefer bench fodder first, then weakest active units; never exceed requiredCost unnecessarily.
+            var candidates = new List<SlotEntry>(benches.Count + actives.Count);
+            candidates.AddRange(benches);
+            candidates.AddRange(actives);
+
+            // Try exact single TributeValue match first if available
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                if (candidates[i].TributeValue >= requiredCost)
+                {
+                    tributes = new List<FieldSlot> { candidates[i].Slot };
+                    return true;
+                }
+            }
+
+            var chosen = new List<SlotEntry>();
+            var sum = 0;
+            for (var i = 0; i < candidates.Count && sum < requiredCost; i++)
+            {
+                chosen.Add(candidates[i]);
+                sum += candidates[i].TributeValue;
+            }
+
+            if (sum < requiredCost)
+            {
+                return false;
+            }
+
+            // Trim redundant entries from lowest index so ExcessTributesProvided never fires
+            for (var i = chosen.Count - 1; i >= 0; i--)
+            {
+                if (sum - chosen[i].TributeValue >= requiredCost)
+                {
+                    sum -= chosen[i].TributeValue;
+                    chosen.RemoveAt(i);
+                }
+            }
+
+            tributes = new List<FieldSlot>(chosen.Count);
+            for (var i = 0; i < chosen.Count; i++)
+            {
+                tributes.Add(chosen[i].Slot);
+            }
+
+            return true;
         }
 
         private static void TryActivateUsefulSpells(DuelEngine engine, PlayerId aiPlayer)
         {
             var board = engine.GetBoard(aiPlayer);
+            var oppBoard = engine.GetBoard(aiPlayer.Opponent());
             for (var attempt = 0; attempt < MaxSpellActivationsPerTurn; attempt++)
             {
                 if (engine.Status != DuelStatus.InProgress)
@@ -220,7 +430,7 @@ namespace Realities.Core.AI
                         continue;
                     }
 
-                    if (ShouldActivateSpell(engine, board, card, out var desiredTarget))
+                    if (ShouldActivateSpell(engine, board, oppBoard, card, out var desiredTarget))
                     {
                         spellToPlay = card;
                         targetSlot = desiredTarget;
@@ -244,6 +454,7 @@ namespace Realities.Core.AI
         private static bool ShouldActivateSpell(
             DuelEngine engine,
             PlayerBoard board,
+            PlayerBoard oppBoard,
             CardInstance spell,
             out FieldSlot? targetSlot
         )
@@ -260,7 +471,7 @@ namespace Realities.Core.AI
                     continue;
                 }
 
-                if (effect.RequiresFriendlyTarget)
+                if (effect.RequiresFriendlyTarget || effect.RequiresEnemyTarget)
                 {
                     requiresTarget = true;
                 }
@@ -285,9 +496,43 @@ namespace Realities.Core.AI
 
                         break;
                     case EffectActionType.BoostAttack:
-                        if (board.ActiveCharacter != null)
+                    case EffectActionType.ModifyGeneric:
+                        var firstActive = FindFirstOccupiedActiveSlot(board);
+                        if (firstActive.HasValue)
                         {
-                            targetSlot = FieldSlot.Active;
+                            targetSlot = firstActive.Value;
+                            isUseful = true;
+                        }
+
+                        break;
+                    case EffectActionType.BoostDefense:
+                        var tankSlot = FindBestFriendlyTankSlot(board);
+                        if (tankSlot.HasValue)
+                        {
+                            targetSlot = tankSlot.Value;
+                            isUseful = true;
+                        }
+
+                        break;
+                    case EffectActionType.ModifyWeight:
+                        if (effect.Amount < 0)
+                        {
+                            var heaviest = FindHeaviestFriendlyActiveSlot(board);
+                            if (heaviest.HasValue)
+                            {
+                                targetSlot = heaviest.Value;
+                                isUseful = true;
+                            }
+                        }
+
+                        break;
+                    case EffectActionType.ModifyOpponentAttack:
+                    case EffectActionType.ModifyOpponentDefense:
+                    case EffectActionType.ModifyOpponentWeight:
+                        var oppTarget = FindFirstOccupiedActiveSlot(oppBoard);
+                        if (oppTarget.HasValue)
+                        {
+                            targetSlot = oppTarget.Value;
                             isUseful = true;
                         }
 
@@ -296,61 +541,11 @@ namespace Realities.Core.AI
                         var desiredUniverse = !string.IsNullOrWhiteSpace(effect.TargetUniverseId)
                             ? effect.TargetUniverseId
                             : spell.Definition.UniverseId;
-                        if (
-                            board.ActiveCharacter != null
-                            && string.Equals(
-                                board.ActiveCharacter.Card.Definition.UniverseId,
-                                desiredUniverse,
-                                StringComparison.Ordinal
-                            )
-                            && !string.Equals(
-                                board.ActiveTerrain,
-                                desiredUniverse,
-                                StringComparison.Ordinal
-                            )
-                        )
+                        var terraformTarget = FindTerraformTarget(board, desiredUniverse);
+                        if (terraformTarget.HasValue)
                         {
-                            targetSlot = FieldSlot.Active;
+                            targetSlot = terraformTarget.Value;
                             isUseful = true;
-                        }
-                        else
-                        {
-                            for (var b = 0; b < board.BenchZones.Count; b++)
-                            {
-                                var benchChar = board.BenchZones[b];
-                                if (
-                                    benchChar != null
-                                    && string.Equals(
-                                        benchChar.Card.Definition.UniverseId,
-                                        desiredUniverse,
-                                        StringComparison.Ordinal
-                                    )
-                                    && !string.Equals(
-                                        board.BenchTerrains[b],
-                                        desiredUniverse,
-                                        StringComparison.Ordinal
-                                    )
-                                )
-                                {
-                                    targetSlot = FieldSlot.Bench(b);
-                                    isUseful = true;
-                                    break;
-                                }
-                            }
-
-                            if (
-                                !targetSlot.HasValue
-                                && board.ActiveCharacter == null
-                                && !string.Equals(
-                                    board.ActiveTerrain,
-                                    desiredUniverse,
-                                    StringComparison.Ordinal
-                                )
-                            )
-                            {
-                                targetSlot = FieldSlot.Active;
-                                isUseful = true;
-                            }
                         }
 
                         break;
@@ -365,6 +560,66 @@ namespace Realities.Core.AI
             return isUseful;
         }
 
+        private static FieldSlot? FindTerraformTarget(PlayerBoard board, string? desiredUniverse)
+        {
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                var unit = board.ActiveZones[a];
+                if (
+                    unit != null
+                    && string.Equals(
+                        unit.Card.Definition.UniverseId,
+                        desiredUniverse,
+                        StringComparison.Ordinal
+                    )
+                    && !string.Equals(
+                        board.ActiveTerrains[a],
+                        desiredUniverse,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    return FieldSlot.Active(a);
+                }
+            }
+
+            for (var b = 0; b < board.BenchZones.Count; b++)
+            {
+                var unit = board.BenchZones[b];
+                if (
+                    unit != null
+                    && string.Equals(
+                        unit.Card.Definition.UniverseId,
+                        desiredUniverse,
+                        StringComparison.Ordinal
+                    )
+                    && !string.Equals(
+                        board.BenchTerrains[b],
+                        desiredUniverse,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    return FieldSlot.Bench(b);
+                }
+            }
+
+            var emptyActive = board.FindFirstEmptyActiveIndex();
+            if (
+                emptyActive >= 0
+                && !string.Equals(
+                    board.ActiveTerrains[emptyActive],
+                    desiredUniverse,
+                    StringComparison.Ordinal
+                )
+            )
+            {
+                return FieldSlot.Active(emptyActive);
+            }
+
+            return null;
+        }
+
         private static void TryTransformCharacters(DuelEngine engine, PlayerId aiPlayer)
         {
             if (engine.Status != DuelStatus.InProgress)
@@ -374,14 +629,31 @@ namespace Realities.Core.AI
 
             var board = engine.GetBoard(aiPlayer);
             var oppBoard = engine.GetBoard(aiPlayer.Opponent());
-            var oppActiveAtk =
-                oppBoard.ActiveCharacter != null
-                && oppBoard.ActiveCharacter.Position == BattlePosition.FaceUpAttack
-                    ? oppBoard.ActiveCharacter.CurrentAttack
-                    : 0;
-            var preferDefense = board.LifePoints <= 1600 && oppActiveAtk > 0;
+            var oppMaxAtk = 0;
+            for (var a = 0; a < oppBoard.ActiveZones.Count; a++)
+            {
+                var opp = oppBoard.ActiveZones[a];
+                if (opp != null && opp.Position != BattlePosition.FaceDownDefense)
+                {
+                    if (opp.CurrentAttack > oppMaxAtk)
+                    {
+                        oppMaxAtk = opp.CurrentAttack;
+                    }
+                }
+            }
 
-            TryTransformSlot(engine, aiPlayer, board, FieldSlot.Active, preferDefense);
+            var preferDefense = board.LifePoints <= 1600 && oppMaxAtk > 0;
+
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                if (engine.Status != DuelStatus.InProgress)
+                {
+                    return;
+                }
+
+                TryTransformSlot(engine, aiPlayer, board, FieldSlot.Active(a), preferDefense);
+            }
+
             for (var b = 0; b < board.BenchZones.Count; b++)
             {
                 if (engine.Status != DuelStatus.InProgress)
@@ -404,7 +676,7 @@ namespace Realities.Core.AI
             var character = board.GetCharacter(slot);
             if (
                 character == null
-                || character.Position != BattlePosition.FaceUpAttack
+                || character.Position == BattlePosition.FaceDownDefense
                 || character.HasTransformedThisTurn
             )
             {
@@ -449,122 +721,289 @@ namespace Realities.Core.AI
         private static void TrySwitchStrongerBenchToActive(DuelEngine engine, PlayerId aiPlayer)
         {
             var board = engine.GetBoard(aiPlayer);
-            if (
-                board.ActiveCharacter == null
-                || board.SwitchesUsedThisTurn >= engine.Rules.SwitchesPerTurn
-            )
+            if (board.SwitchesUsedThisTurn >= engine.Rules.SwitchesPerTurn)
+            {
+                return;
+            }
+
+            var weakestActiveIndex = -1;
+            var weakestActiveAtk = int.MaxValue;
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                var unit = board.ActiveZones[a];
+                if (unit != null && unit.CurrentAttack < weakestActiveAtk)
+                {
+                    weakestActiveAtk = unit.CurrentAttack;
+                    weakestActiveIndex = a;
+                }
+            }
+
+            if (weakestActiveIndex < 0)
             {
                 return;
             }
 
             var bestBenchIndex = -1;
-            var bestAttack = board.ActiveCharacter.CurrentAttack;
-            for (var i = 0; i < board.BenchZones.Count; i++)
+            var bestAttack = weakestActiveAtk;
+            for (var b = 0; b < board.BenchZones.Count; b++)
             {
-                var benchCard = board.BenchZones[i];
-                if (benchCard != null && benchCard.CurrentAttack > bestAttack)
+                var benchCard = board.BenchZones[b];
+                if (benchCard != null && benchCard.CurrentAttack > bestAttack + 150)
                 {
                     bestAttack = benchCard.CurrentAttack;
-                    bestBenchIndex = i;
+                    bestBenchIndex = b;
                 }
             }
 
             if (bestBenchIndex >= 0)
             {
-                engine.SwitchActiveWithBench(aiPlayer, bestBenchIndex);
+                engine.SwitchActiveWithBench(aiPlayer, bestBenchIndex, weakestActiveIndex);
             }
         }
 
-        private static void TryPutActiveInAttackPosition(DuelEngine engine, PlayerId aiPlayer)
+        private static void TryOptimizeActiveStances(DuelEngine engine, PlayerId aiPlayer)
         {
             var board = engine.GetBoard(aiPlayer);
-            var active = board.ActiveCharacter;
-            if (
-                active != null
-                && active.Position != BattlePosition.FaceUpAttack
-                && active.SummonedTurn < engine.TurnNumber
-                && !active.HasChangedPositionThisTurn
-            )
+            for (var a = 0; a < board.ActiveZones.Count; a++)
             {
-                engine.ChangePosition(aiPlayer, FieldSlot.Active, BattlePosition.FaceUpAttack);
+                var unit = board.ActiveZones[a];
+                if (
+                    unit == null
+                    || unit.SummonedTurn >= engine.TurnNumber
+                    || unit.HasChangedPositionThisTurn
+                )
+                {
+                    continue;
+                }
+
+                if (unit.Position == BattlePosition.FaceDownDefense)
+                {
+                    var nextPos =
+                        unit.Card.Definition.Defense >= unit.Card.Definition.Attack + 300
+                            ? BattlePosition.FaceUpDefense
+                            : BattlePosition.FaceUpAttack;
+                    engine.ChangePosition(aiPlayer, FieldSlot.Active(a), nextPos);
+                }
+                else if (
+                    unit.Position == BattlePosition.FaceUpDefense
+                    && unit.Card.Definition.Attack > unit.Card.Definition.Defense
+                )
+                {
+                    engine.ChangePosition(
+                        aiPlayer,
+                        FieldSlot.Active(a),
+                        BattlePosition.FaceUpAttack
+                    );
+                }
             }
         }
 
-        private static bool ShouldAttack(DuelEngine engine, PlayerId aiPlayer)
+        private static void TryPerformAttacks(DuelEngine engine, PlayerId aiPlayer)
         {
             if (engine.TurnNumber == 1 && engine.Rules.FirstPlayerSkipsBattle)
             {
-                return false;
+                return;
             }
 
-            var attacker = engine.GetBoard(aiPlayer).ActiveCharacter;
-            if (
-                attacker == null
-                || attacker.Position != BattlePosition.FaceUpAttack
-                || attacker.HasAttackedThisTurn
-            )
-            {
-                return false;
-            }
+            var board = engine.GetBoard(aiPlayer);
+            var oppBoard = engine.GetBoard(aiPlayer.Opponent());
 
-            var defender = engine.GetBoard(aiPlayer.Opponent()).ActiveCharacter;
-            if (defender == null || defender.Position == BattlePosition.FaceDownDefense)
+            // Collect ready attackers sorted lightest (fastest) first!
+            var ready = new List<SlotEntry>();
+            for (var a = 0; a < board.ActiveZones.Count; a++)
             {
-                return true;
-            }
-
-            if (defender.Position == BattlePosition.FaceUpAttack)
-            {
-                return attacker.CurrentAttack >= defender.CurrentAttack;
-            }
-
-            return attacker.CurrentAttack > defender.CurrentDefense;
-        }
-
-        private static List<SlotEntry> GetOccupiedSlotsByAscendingAttack(PlayerBoard board)
-        {
-            var entries = new List<SlotEntry>();
-            if (board.ActiveCharacter != null)
-            {
-                entries.Add(new SlotEntry(FieldSlot.Active, board.ActiveCharacter.CurrentAttack));
-            }
-
-            for (var i = 0; i < board.BenchZones.Count; i++)
-            {
-                var benchCard = board.BenchZones[i];
-                if (benchCard != null)
+                var unit = board.ActiveZones[a];
+                if (
+                    unit != null
+                    && unit.Position != BattlePosition.FaceDownDefense
+                    && !unit.HasAttackedThisTurn
+                )
                 {
-                    entries.Add(new SlotEntry(FieldSlot.Bench(i), benchCard.CurrentAttack));
+                    ready.Add(
+                        new SlotEntry(
+                            FieldSlot.Active(a),
+                            unit.CurrentWeight,
+                            unit.EffectiveTributeValue
+                        )
+                    );
                 }
             }
 
-            entries.Sort((a, b) => a.Attack.CompareTo(b.Attack));
-            return entries;
+            ready.Sort((x, y) => x.Power.CompareTo(y.Power));
+
+            for (var i = 0; i < ready.Count; i++)
+            {
+                if (engine.Status != DuelStatus.InProgress)
+                {
+                    return;
+                }
+
+                var slot = ready[i].Slot;
+                var attacker = board.GetCharacter(slot);
+                if (
+                    attacker == null
+                    || attacker.HasAttackedThisTurn
+                    || attacker.Position == BattlePosition.FaceDownDefense
+                )
+                {
+                    continue;
+                }
+
+                var validTargets = oppBoard.GetValidAttackTargetSlots();
+                int? chosenTargetIdx = null;
+                var shouldAttack = false;
+
+                if (validTargets.Count == 0)
+                {
+                    shouldAttack = attacker.CurrentAttack > 0;
+                }
+                else
+                {
+                    for (var t = 0; t < validTargets.Count; t++)
+                    {
+                        var defSlot = validTargets[t];
+                        var defender = oppBoard.GetCharacter(defSlot);
+                        if (defender == null)
+                        {
+                            continue;
+                        }
+
+                        if (defender.Position == BattlePosition.FaceDownDefense)
+                        {
+                            chosenTargetIdx = defSlot.Index;
+                            shouldAttack = true;
+                            break;
+                        }
+
+                        SimulateClash(
+                            attacker,
+                            defender,
+                            out var attackerDies,
+                            out var defenderDies
+                        );
+                        if (defenderDies && !attackerDies)
+                        {
+                            chosenTargetIdx = defSlot.Index;
+                            shouldAttack = true;
+                            break;
+                        }
+
+                        if (
+                            defenderDies
+                            && attackerDies
+                            && defender.CurrentAttack > attacker.CurrentAttack
+                        )
+                        {
+                            chosenTargetIdx = defSlot.Index;
+                            shouldAttack = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!shouldAttack)
+                {
+                    continue;
+                }
+
+                if (engine.CurrentPhase == DuelPhase.Main)
+                {
+                    engine.EnterBattlePhase(aiPlayer);
+                }
+
+                if (engine.CurrentPhase == DuelPhase.Battle)
+                {
+                    engine.DeclareAttack(aiPlayer, slot.Index, chosenTargetIdx);
+                }
+            }
         }
 
-        private static int FindFirstEmptyBenchIndex(PlayerBoard board)
+        private static void SimulateClash(
+            FieldCharacter attacker,
+            FieldCharacter defender,
+            out bool attackerDies,
+            out bool defenderDies
+        )
         {
-            for (var i = 0; i < board.BenchZones.Count; i++)
+            attackerDies = false;
+            defenderDies = false;
+
+            var defFirst = defender.CurrentWeight < attacker.CurrentWeight;
+            var first = defFirst ? defender : attacker;
+            var second = defFirst ? attacker : defender;
+
+            var firstDies = false;
+            var secondDies = false;
+
+            if (first.CurrentAttack > second.CurrentDefense)
             {
-                if (board.BenchZones[i] == null)
+                secondDies = true;
+            }
+            else if (second.CurrentAttack > first.CurrentDefense)
+            {
+                firstDies = true;
+            }
+
+            attackerDies = defFirst ? firstDies : secondDies;
+            defenderDies = defFirst ? secondDies : firstDies;
+        }
+
+        private static FieldSlot? FindFirstOccupiedActiveSlot(PlayerBoard board)
+        {
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                if (board.ActiveZones[a] != null)
                 {
-                    return i;
+                    return FieldSlot.Active(a);
                 }
             }
 
-            return -1;
+            return null;
+        }
+
+        private static FieldSlot? FindBestFriendlyTankSlot(PlayerBoard board)
+        {
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                var unit = board.ActiveZones[a];
+                if (unit != null && unit.IsTank)
+                {
+                    return FieldSlot.Active(a);
+                }
+            }
+
+            return FindFirstOccupiedActiveSlot(board);
+        }
+
+        private static FieldSlot? FindHeaviestFriendlyActiveSlot(PlayerBoard board)
+        {
+            FieldSlot? best = null;
+            var maxWeight = -1;
+            for (var a = 0; a < board.ActiveZones.Count; a++)
+            {
+                var unit = board.ActiveZones[a];
+                if (unit != null && unit.CurrentWeight > maxWeight)
+                {
+                    maxWeight = unit.CurrentWeight;
+                    best = FieldSlot.Active(a);
+                }
+            }
+
+            return best;
         }
 
         private readonly struct SlotEntry
         {
-            public SlotEntry(FieldSlot slot, int attack)
+            public SlotEntry(FieldSlot slot, int power, int tributeValue)
             {
                 Slot = slot;
-                Attack = attack;
+                Power = power;
+                TributeValue = tributeValue;
             }
 
             public FieldSlot Slot { get; }
-            public int Attack { get; }
+            public int Power { get; }
+            public int TributeValue { get; }
         }
     }
 }

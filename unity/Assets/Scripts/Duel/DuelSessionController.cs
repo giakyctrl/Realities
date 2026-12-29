@@ -94,12 +94,13 @@ namespace Realities.Unity.Duel
 
             ApplyResult(
                 Engine.DrawCard(PlayerId.PlayerOne),
-                "Carta pescata! Clicca una carta in mano e poi uno slot del tavolo."
+                "Carta pescata! Clicca una carta in mano e poi uno slot sul tavolo."
             );
         }
 
         public bool SummonToActive(
             int handCardInstanceId,
+            int activeIndex,
             BattlePosition position,
             IReadOnlyList<FieldSlot> tributeSlots
         )
@@ -109,14 +110,19 @@ namespace Realities.Unity.Duel
                 return false;
             }
 
+            var stance =
+                position == BattlePosition.FaceUpDefense
+                    ? "Tank / Difesa"
+                    : (position == BattlePosition.FaceDownDefense ? "Coperta" : "Attacco");
             return ApplyResult(
                 Engine.SummonToActive(
                     PlayerId.PlayerOne,
                     handCardInstanceId,
+                    activeIndex,
                     position,
                     tributeSlots
                 ),
-                "Personaggio evocato nello slot Attivo!"
+                "Unità evocata in Attiva " + (activeIndex + 1) + " (" + stance + ")!"
             );
         }
 
@@ -140,11 +146,11 @@ namespace Realities.Unity.Duel
                     position,
                     tributeSlots
                 ),
-                "Personaggio posizionato in Panchina " + (benchIndex + 1) + "!"
+                "Unità posizionata in Panchina " + (benchIndex + 1) + "!"
             );
         }
 
-        public bool PromoteFromBench(int benchIndex)
+        public bool PromoteFromBench(int benchIndex, int targetActiveIndex = -1)
         {
             if (!EnsureReady() || _aiTurnRunning)
             {
@@ -152,12 +158,12 @@ namespace Realities.Unity.Duel
             }
 
             return ApplyResult(
-                Engine.PromoteFromBench(PlayerId.PlayerOne, benchIndex),
-                "Personaggio promosso dalla Panchina " + (benchIndex + 1) + " allo slot Attivo."
+                Engine.PromoteFromBench(PlayerId.PlayerOne, benchIndex, targetActiveIndex),
+                "Unità promossa dalla Panchina " + (benchIndex + 1) + " in prima linea."
             );
         }
 
-        public bool SwitchActiveWithBench(int benchIndex)
+        public bool SwitchActiveWithBench(int benchIndex, int activeIndex = 0)
         {
             if (!EnsureReady() || _aiTurnRunning)
             {
@@ -165,8 +171,8 @@ namespace Realities.Unity.Duel
             }
 
             return ApplyResult(
-                Engine.SwitchActiveWithBench(PlayerId.PlayerOne, benchIndex),
-                "Carta Attiva scambiata con Panchina " + (benchIndex + 1) + "."
+                Engine.SwitchActiveWithBench(PlayerId.PlayerOne, benchIndex, activeIndex),
+                "Attiva " + (activeIndex + 1) + " scambiata con Panchina " + (benchIndex + 1) + "."
             );
         }
 
@@ -177,13 +183,14 @@ namespace Realities.Unity.Duel
                 return false;
             }
 
-            return ApplyResult(
-                Engine.ChangePosition(PlayerId.PlayerOne, slot, newPosition),
-                "Posizione cambiata."
-            );
+            var label =
+                newPosition == BattlePosition.FaceUpDefense
+                    ? "Posizione cambiata in TANK / DIFESA (ATK ÷2)."
+                    : "Posizione cambiata in ATTACCO (DEF ÷2).";
+            return ApplyResult(Engine.ChangePosition(PlayerId.PlayerOne, slot, newPosition), label);
         }
 
-        public bool ActivateSpell(int handCardInstanceId, FieldSlot? targetFriendlySlot)
+        public bool ActivateSpell(int handCardInstanceId, FieldSlot? targetSlot)
         {
             if (!EnsureReady() || _aiTurnRunning)
             {
@@ -191,8 +198,34 @@ namespace Realities.Unity.Duel
             }
 
             return ApplyResult(
-                Engine.ActivateSpell(PlayerId.PlayerOne, handCardInstanceId, targetFriendlySlot),
+                Engine.ActivateSpell(PlayerId.PlayerOne, handCardInstanceId, targetSlot),
                 "Magia attivata!"
+            );
+        }
+
+        public bool ActivateFieldCard(int handCardInstanceId)
+        {
+            if (!EnsureReady() || _aiTurnRunning)
+            {
+                return false;
+            }
+
+            return ApplyResult(
+                Engine.ActivateFieldCard(PlayerId.PlayerOne, handCardInstanceId),
+                "Carta Campo attivata! Effetti continui applicati."
+            );
+        }
+
+        public bool SetTrap(int handCardInstanceId, int trapZoneIndex = -1)
+        {
+            if (!EnsureReady() || _aiTurnRunning)
+            {
+                return false;
+            }
+
+            return ApplyResult(
+                Engine.SetTrap(PlayerId.PlayerOne, handCardInstanceId, trapZoneIndex),
+                "Trappola posata coperta! Si armerà nel turno avversario."
             );
         }
 
@@ -218,18 +251,21 @@ namespace Realities.Unity.Duel
 
             return ApplyResult(
                 Engine.EnterBattlePhase(PlayerId.PlayerOne),
-                "Fase di Attacco! Clicca l'avversario o premi 'Attacca!'."
+                "Fase di Attacco! Scegli la tua Attiva e il bersaglio avversario."
             );
         }
 
-        public bool DeclareAttack()
+        public bool DeclareAttack(int attackerActiveIndex = -1, int? defenderActiveIndex = null)
         {
             if (!EnsureReady() || _aiTurnRunning)
             {
                 return false;
             }
 
-            return ApplyResult(Engine.DeclareAttack(PlayerId.PlayerOne), "Attacco eseguito!");
+            return ApplyResult(
+                Engine.DeclareAttack(PlayerId.PlayerOne, attackerActiveIndex, defenderActiveIndex),
+                "Attacco eseguito!"
+            );
         }
 
         public void EndTurn()
@@ -377,16 +413,56 @@ namespace Realities.Unity.Duel
 
             if (duelEvent is CharacterSummonedEvent summoned)
             {
+                var posTxt =
+                    summoned.Position == BattlePosition.FaceUpDefense
+                        ? " [TANK]"
+                        : (summoned.Position == BattlePosition.FaceDownDefense ? " [COPERTA]" : "");
                 return "[T"
                     + summoned.TurnNumber
                     + "] "
                     + FormatPlayer(summoned.Player)
                     + " evoca "
                     + GetCardName(summoned.CardId)
+                    + posTxt
                     + " in "
                     + FormatSlot(summoned.Slot)
-                    + (summoned.TributesPaid > 0 ? " (" + summoned.TributesPaid + " tributi)" : "")
+                    + (summoned.TributesPaid > 0 ? " (" + summoned.TributesPaid + " sacr.)" : "")
                     + ".";
+            }
+
+            if (duelEvent is FieldCardActivatedEvent fieldAct)
+            {
+                return "[T"
+                    + fieldAct.TurnNumber
+                    + "] "
+                    + FormatPlayer(fieldAct.Player)
+                    + " attiva CAMPO: "
+                    + GetCardName(fieldAct.CardId)
+                    + "!";
+            }
+
+            if (duelEvent is TrapSetEvent trapSet)
+            {
+                var name =
+                    trapSet.Player == PlayerId.PlayerOne ? GetCardName(trapSet.CardId) : "coperta";
+                return "[T"
+                    + trapSet.TurnNumber
+                    + "] "
+                    + FormatPlayer(trapSet.Player)
+                    + " posa TRAPPOLA ("
+                    + name
+                    + ").";
+            }
+
+            if (duelEvent is TrapTriggeredEvent trapTrig)
+            {
+                return "[T"
+                    + trapTrig.TurnNumber
+                    + "] ⚡ TRAPPOLA ATTIVATA! "
+                    + FormatPlayer(trapTrig.Player)
+                    + ": "
+                    + GetCardName(trapTrig.CardId)
+                    + "!";
             }
 
             if (duelEvent is TileTerrainChangedEvent terrainChanged)
@@ -409,16 +485,35 @@ namespace Realities.Unity.Duel
                     return string.Empty;
                 }
 
+                var parts = "";
+                if (combo.TerrainGenericBonus != 0)
+                {
+                    parts += FormatSigned(combo.TerrainGenericBonus) + " GEN ";
+                }
+
+                if (combo.TerrainAttackBonus != 0)
+                {
+                    parts += FormatSigned(combo.TerrainAttackBonus) + " ATK ";
+                }
+
+                if (combo.TerrainDefenseBonus != 0)
+                {
+                    parts += FormatSigned(combo.TerrainDefenseBonus) + " DEF ";
+                }
+
+                if (combo.TerrainWeightModifier != 0)
+                {
+                    parts += FormatSigned(combo.TerrainWeightModifier) + " Peso";
+                }
+
                 return "[T"
                     + combo.TurnNumber
                     + "] Combo Terreno "
                     + FormatSlot(combo.Slot)
                     + (combo.HasResonance ? " (RISONANZA!)" : "")
                     + ": "
-                    + FormatSigned(combo.TerrainAttackBonus)
-                    + " ATK / "
-                    + FormatSigned(combo.TerrainDefenseBonus)
-                    + " DEF.";
+                    + parts.Trim()
+                    + ".";
             }
 
             if (duelEvent is CharacterPromotedEvent promoted)
@@ -429,9 +524,11 @@ namespace Realities.Unity.Duel
                     + FormatPlayer(promoted.Player)
                     + " promuove "
                     + GetCardName(promoted.CardId)
-                    + " dalla Panchina "
+                    + " (P"
                     + (promoted.FromBenchIndex + 1)
-                    + " allo slot Attivo.";
+                    + " -> A"
+                    + (promoted.ToActiveIndex + 1)
+                    + ").";
             }
 
             if (duelEvent is ActiveSwitchedEvent switched)
@@ -440,7 +537,9 @@ namespace Realities.Unity.Duel
                     + switched.TurnNumber
                     + "] "
                     + FormatPlayer(switched.Player)
-                    + " scambia Carta Attiva con Panchina "
+                    + " scambia Attiva "
+                    + (switched.ActiveIndex + 1)
+                    + " con Panchina "
                     + (switched.BenchIndex + 1)
                     + ".";
             }
@@ -464,9 +563,39 @@ namespace Realities.Unity.Duel
                     + spell.TurnNumber
                     + "] "
                     + FormatPlayer(spell.Player)
-                    + " attiva Magia: "
+                    + " attiva MAGIA: "
                     + GetCardName(spell.CardId)
                     + ".";
+            }
+
+            if (duelEvent is AttackDeclaredEvent attack)
+            {
+                var who = FormatPlayer(attack.AttackerPlayer);
+                if (!attack.IsDirectAttack && attack.DefenderStruckFirst)
+                {
+                    return "[T"
+                        + attack.TurnNumber
+                        + "] ⚡ Precedenza! Difensore più leggero (Peso "
+                        + attack.DefenderWeight
+                        + " < "
+                        + attack.AttackerWeight
+                        + ") colpisce per primo!";
+                }
+
+                if (!attack.IsDirectAttack && attack.DefenderWeight.HasValue)
+                {
+                    return "[T"
+                        + attack.TurnNumber
+                        + "] "
+                        + who
+                        + " attacca per primo (Peso "
+                        + attack.AttackerWeight
+                        + " vs "
+                        + attack.DefenderWeight.Value
+                        + ").";
+                }
+
+                return string.Empty;
             }
 
             if (duelEvent is BattleResolvedEvent battle)
@@ -563,7 +692,7 @@ namespace Realities.Unity.Duel
 
         private static string FormatSlot(FieldSlot slot)
         {
-            return slot.IsActive ? "Attivo" : "Panchina " + (slot.BenchIndex + 1);
+            return slot.IsActive ? "Attiva " + (slot.Index + 1) : "Panchina " + (slot.Index + 1);
         }
 
         private static string FormatSigned(int value)
@@ -585,16 +714,18 @@ namespace Realities.Unity.Duel
             return new List<string>
             {
                 "vp_orbital_scout",
+                "vp_orbital_scout",
                 "vp_solar_lancer",
                 "vp_aegis_commander",
                 "vp_nova_sovereign",
                 "nc_alley_sleuth",
+                "nc_alley_sleuth",
+                "nc_clockwork_warden",
                 "nc_clockwork_warden",
                 "nc_eclipse_duelist",
                 "nc_solar_paragon",
                 "tr_elastic_jester",
                 "tr_star_spark",
-                "tr_ink_courier",
                 "tr_ink_courier",
                 "tr_anvil_maestro",
                 "af_ember_drone",
@@ -603,11 +734,15 @@ namespace Realities.Unity.Duel
                 "af_monolith_titan",
                 "sp_rift_research",
                 "sp_overclock_surge",
+                "sp_feather_flux",
                 "sp_cometic_spark",
                 "sp_orbital_beacon",
                 "sp_noir_downpour",
-                "sp_ink_splash",
-                "sp_magma_eruption",
+                "fd_gravity_sanctum",
+                "fd_noir_metropolis",
+                "tp_lead_snare",
+                "tp_aegis_counter",
+                "tp_rift_ambush",
             };
         }
 

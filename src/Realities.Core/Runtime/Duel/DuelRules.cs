@@ -8,19 +8,18 @@ namespace Realities.Core.Duel
     {
         public DuelRules(
             int startingLifePoints = 4000,
-            int benchZoneCount = 3,
-            int supportZoneCount = 3,
+            int activeZoneCount = 2,
+            int benchZoneCount = 4,
+            int trapZoneCount = 2,
             int startingHandSize = 4,
             int minDeckSize = 20,
-            int maxDeckSize = 30,
+            int maxDeckSize = 36,
             bool enforceDeckSize = true,
             int normalSummonsPerTurn = 1,
             int switchesPerTurn = 1,
             bool firstPlayerSkipsDraw = false,
             bool firstPlayerSkipsBattle = true,
-            int oneTributeMinLevel = 5,
-            int twoTributeMinLevel = 7,
-            int terrainResonanceAttackBonus = 200
+            int terrainResonanceGenericBonus = 200
         )
         {
             if (startingLifePoints <= 0)
@@ -28,14 +27,19 @@ namespace Realities.Core.Duel
                 throw new ArgumentOutOfRangeException(nameof(startingLifePoints));
             }
 
+            if (activeZoneCount <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(activeZoneCount));
+            }
+
             if (benchZoneCount < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(benchZoneCount));
             }
 
-            if (supportZoneCount < 0)
+            if (trapZoneCount < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(supportZoneCount));
+                throw new ArgumentOutOfRangeException(nameof(trapZoneCount));
             }
 
             if (startingHandSize < 0)
@@ -58,19 +62,15 @@ namespace Realities.Core.Duel
                 throw new ArgumentOutOfRangeException(nameof(switchesPerTurn));
             }
 
-            if (oneTributeMinLevel <= 0 || twoTributeMinLevel <= oneTributeMinLevel)
+            if (terrainResonanceGenericBonus < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(oneTributeMinLevel));
-            }
-
-            if (terrainResonanceAttackBonus < 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(terrainResonanceAttackBonus));
+                throw new ArgumentOutOfRangeException(nameof(terrainResonanceGenericBonus));
             }
 
             StartingLifePoints = startingLifePoints;
+            ActiveZoneCount = activeZoneCount;
             BenchZoneCount = benchZoneCount;
-            SupportZoneCount = supportZoneCount;
+            TrapZoneCount = trapZoneCount;
             StartingHandSize = startingHandSize;
             MinDeckSize = minDeckSize;
             MaxDeckSize = maxDeckSize;
@@ -79,34 +79,32 @@ namespace Realities.Core.Duel
             SwitchesPerTurn = switchesPerTurn;
             FirstPlayerSkipsDraw = firstPlayerSkipsDraw;
             FirstPlayerSkipsBattle = firstPlayerSkipsBattle;
-            OneTributeMinLevel = oneTributeMinLevel;
-            TwoTributeMinLevel = twoTributeMinLevel;
-            TerrainResonanceAttackBonus = terrainResonanceAttackBonus;
+            TerrainResonanceGenericBonus = terrainResonanceGenericBonus;
         }
 
         public static DuelRules SpeedDuel =>
             new DuelRules(
                 startingLifePoints: 4000,
-                benchZoneCount: 3,
-                supportZoneCount: 3,
+                activeZoneCount: 2,
+                benchZoneCount: 4,
+                trapZoneCount: 2,
                 startingHandSize: 4,
                 minDeckSize: 20,
-                maxDeckSize: 30,
+                maxDeckSize: 36,
                 enforceDeckSize: true,
                 normalSummonsPerTurn: 1,
                 switchesPerTurn: 1,
                 firstPlayerSkipsDraw: false,
                 firstPlayerSkipsBattle: true,
-                oneTributeMinLevel: 5,
-                twoTributeMinLevel: 7,
-                terrainResonanceAttackBonus: 200
+                terrainResonanceGenericBonus: 200
             );
 
         public static DuelRules Classic =>
             new DuelRules(
                 startingLifePoints: 8000,
+                activeZoneCount: 2,
                 benchZoneCount: 4,
-                supportZoneCount: 5,
+                trapZoneCount: 3,
                 startingHandSize: 5,
                 minDeckSize: 40,
                 maxDeckSize: 60,
@@ -115,14 +113,13 @@ namespace Realities.Core.Duel
                 switchesPerTurn: 1,
                 firstPlayerSkipsDraw: false,
                 firstPlayerSkipsBattle: true,
-                oneTributeMinLevel: 5,
-                twoTributeMinLevel: 7,
-                terrainResonanceAttackBonus: 200
+                terrainResonanceGenericBonus: 200
             );
 
         public int StartingLifePoints { get; }
+        public int ActiveZoneCount { get; }
         public int BenchZoneCount { get; }
-        public int SupportZoneCount { get; }
+        public int TrapZoneCount { get; }
         public int StartingHandSize { get; }
         public int MinDeckSize { get; }
         public int MaxDeckSize { get; }
@@ -131,9 +128,7 @@ namespace Realities.Core.Duel
         public int SwitchesPerTurn { get; }
         public bool FirstPlayerSkipsDraw { get; }
         public bool FirstPlayerSkipsBattle { get; }
-        public int OneTributeMinLevel { get; }
-        public int TwoTributeMinLevel { get; }
-        public int TerrainResonanceAttackBonus { get; }
+        public int TerrainResonanceGenericBonus { get; }
 
         public int GetRequiredTributes(CardDefinition card)
         {
@@ -142,27 +137,7 @@ namespace Realities.Core.Duel
                 throw new ArgumentNullException(nameof(card));
             }
 
-            if (card.CardType != CardType.Character)
-            {
-                return 0;
-            }
-
-            if (card.TributeCostOverride.HasValue)
-            {
-                return card.TributeCostOverride.Value;
-            }
-
-            if (card.Level >= TwoTributeMinLevel)
-            {
-                return 2;
-            }
-
-            if (card.Level >= OneTributeMinLevel)
-            {
-                return 1;
-            }
-
-            return 0;
+            return card.IsUnit ? card.SummonCost : 0;
         }
     }
 }

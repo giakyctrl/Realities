@@ -12,13 +12,16 @@ namespace Realities.Core.Cards
             string name,
             string universeId,
             CardType cardType,
-            int level,
+            int summonCost,
             int attack,
             int defense,
-            int? tributeCostOverride,
+            string? race,
+            string? cardClass,
+            int weight,
             IReadOnlyList<string>? tags,
             string description,
             IReadOnlyList<CardEffectDefinition>? effects,
+            int? tributeValue = null,
             IReadOnlyList<string>? transformOptionIds = null,
             bool isTransformForm = false
         )
@@ -44,19 +47,22 @@ namespace Realities.Core.Cards
                 );
             }
 
-            if (cardType == CardType.Character && (level < 1 || level > 12))
+            var isUnit = cardType.IsUnit();
+            var resolvedTributeValue = tributeValue ?? (isUnit ? 1 : 0);
+
+            if (isUnit && (summonCost < 0 || summonCost > 4))
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(level),
-                    "Character cards must have a level between 1 and 12."
+                    nameof(summonCost),
+                    "Unit cards must have a summon cost between 0 and 4."
                 );
             }
 
-            if (cardType != CardType.Character && level != 0)
+            if (!isUnit && summonCost != 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(level),
-                    "Non-character cards must have level 0."
+                    nameof(summonCost),
+                    "Non-unit cards must have summon cost 0."
                 );
             }
 
@@ -73,11 +79,43 @@ namespace Realities.Core.Cards
                 );
             }
 
-            if (tributeCostOverride.HasValue && tributeCostOverride.Value < 0)
+            if (!isUnit && (attack != 0 || defense != 0))
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(tributeCostOverride),
-                    "Tribute cost override cannot be negative."
+                    nameof(attack),
+                    "Non-unit cards must have 0 attack and 0 defense."
+                );
+            }
+
+            if (isUnit && weight < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(weight),
+                    "Unit cards must have weight >= 1."
+                );
+            }
+
+            if (!isUnit && weight != 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(weight),
+                    "Non-unit cards must have weight 0."
+                );
+            }
+
+            if (isUnit && resolvedTributeValue < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(tributeValue),
+                    "Unit cards must have tributeValue >= 1."
+                );
+            }
+
+            if (!isUnit && resolvedTributeValue != 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(tributeValue),
+                    "Non-unit cards must have tributeValue 0."
                 );
             }
 
@@ -85,10 +123,13 @@ namespace Realities.Core.Cards
             Name = name;
             UniverseId = universeId;
             CardType = cardType;
-            Level = level;
+            SummonCost = summonCost;
             Attack = attack;
             Defense = defense;
-            TributeCostOverride = tributeCostOverride;
+            Race = race ?? string.Empty;
+            CardClass = cardClass ?? string.Empty;
+            Weight = weight;
+            TributeValue = resolvedTributeValue;
             Tags = CopyList(tags);
             Description = description ?? string.Empty;
             Effects = CopyList(effects);
@@ -100,10 +141,14 @@ namespace Realities.Core.Cards
         public string Name { get; }
         public string UniverseId { get; }
         public CardType CardType { get; }
-        public int Level { get; }
+        public bool IsUnit => CardType.IsUnit();
+        public int SummonCost { get; }
         public int Attack { get; }
         public int Defense { get; }
-        public int? TributeCostOverride { get; }
+        public string Race { get; }
+        public string CardClass { get; }
+        public int Weight { get; }
+        public int TributeValue { get; }
         public IReadOnlyList<string> Tags { get; }
         public string Description { get; }
         public IReadOnlyList<CardEffectDefinition> Effects { get; }

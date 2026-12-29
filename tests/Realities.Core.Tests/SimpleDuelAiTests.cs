@@ -49,7 +49,7 @@ namespace Realities.Core.Tests
                 new SeededRandomSource(2026)
             );
 
-            const int maxTurns = 60;
+            const int maxTurns = 80;
             var turnsPlayed = 0;
             while (engine.Status == DuelStatus.InProgress && turnsPlayed < maxTurns)
             {
@@ -77,7 +77,9 @@ namespace Realities.Core.Tests
                 "nc_alley_sleuth",
                 "nc_clockwork_warden",
                 "nc_eclipse_duelist",
+                "nc_solar_paragon",
                 "tr_elastic_jester",
+                "tr_star_spark",
                 "tr_ink_courier",
                 "tr_anvil_maestro",
                 "af_ember_drone",
@@ -86,10 +88,14 @@ namespace Realities.Core.Tests
                 "af_monolith_titan",
                 "sp_rift_research",
                 "sp_overclock_surge",
+                "sp_feather_flux",
                 "sp_orbital_beacon",
                 "sp_noir_downpour",
-                "sp_ink_splash",
-                "sp_magma_eruption",
+                "fd_gravity_sanctum",
+                "fd_noir_metropolis",
+                "tp_lead_snare",
+                "tp_aegis_counter",
+                "tp_rift_ambush",
             };
         }
     }

@@ -83,7 +83,9 @@ namespace Realities.Core.Serialization
                             u.TerrainName ?? string.Empty,
                             u.TerrainAttackBonus,
                             u.TerrainDefenseBonus,
-                            u.TerrainDescription ?? string.Empty
+                            u.TerrainDescription ?? string.Empty,
+                            u.TerrainGenericBonus,
+                            u.TerrainWeightModifier
                         )
                     );
                 }
@@ -133,7 +135,9 @@ namespace Realities.Core.Serialization
                                     eff.Amount,
                                     eff.RequiresFriendlyTarget,
                                     eff.Description ?? string.Empty,
-                                    eff.TargetUniverseId
+                                    eff.TargetUniverseId,
+                                    eff.RequiresEnemyTarget,
+                                    eff.TargetRace
                                 )
                             );
                         }
@@ -147,13 +151,16 @@ namespace Realities.Core.Serialization
                                 c.Name!,
                                 c.UniverseId!,
                                 c.CardType.Value,
-                                c.Level,
+                                c.SummonCost,
                                 c.Attack,
                                 c.Defense,
-                                c.TributeCostOverride,
+                                c.Race,
+                                c.CardClass,
+                                c.Weight,
                                 c.Tags,
                                 c.Description ?? string.Empty,
                                 effects,
+                                c.TributeValue,
                                 c.TransformOptionIds,
                                 c.IsTransformForm
                             )
@@ -223,6 +230,12 @@ namespace Realities.Core.Serialization
             [JsonProperty("terrainDefenseBonus")]
             public int TerrainDefenseBonus { get; set; }
 
+            [JsonProperty("terrainGenericBonus")]
+            public int TerrainGenericBonus { get; set; }
+
+            [JsonProperty("terrainWeightModifier")]
+            public int TerrainWeightModifier { get; set; }
+
             [JsonProperty("terrainDescription")]
             public string? TerrainDescription { get; set; }
         }
@@ -241,8 +254,8 @@ namespace Realities.Core.Serialization
             [JsonProperty("cardType")]
             public CardType? CardType { get; set; }
 
-            [JsonProperty("level")]
-            public int Level { get; set; }
+            [JsonProperty("summonCost")]
+            public int SummonCost { get; set; }
 
             [JsonProperty("attack")]
             public int Attack { get; set; }
@@ -250,8 +263,17 @@ namespace Realities.Core.Serialization
             [JsonProperty("defense")]
             public int Defense { get; set; }
 
-            [JsonProperty("tributeCostOverride")]
-            public int? TributeCostOverride { get; set; }
+            [JsonProperty("race")]
+            public string? Race { get; set; }
+
+            [JsonProperty("cardClass")]
+            public string? CardClass { get; set; }
+
+            [JsonProperty("weight")]
+            public int Weight { get; set; }
+
+            [JsonProperty("tributeValue")]
+            public int? TributeValue { get; set; }
 
             [JsonProperty("tags")]
             public List<string>? Tags { get; set; }
@@ -283,11 +305,17 @@ namespace Realities.Core.Serialization
             [JsonProperty("requiresFriendlyTarget")]
             public bool RequiresFriendlyTarget { get; set; }
 
+            [JsonProperty("requiresEnemyTarget")]
+            public bool RequiresEnemyTarget { get; set; }
+
             [JsonProperty("description")]
             public string? Description { get; set; }
 
             [JsonProperty("targetUniverseId")]
             public string? TargetUniverseId { get; set; }
+
+            [JsonProperty("targetRace")]
+            public string? TargetRace { get; set; }
         }
     }
 }

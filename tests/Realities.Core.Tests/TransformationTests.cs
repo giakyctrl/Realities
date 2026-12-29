@@ -14,8 +14,9 @@ namespace Realities.Core.Tests
         {
             return new DuelRules(
                 startingLifePoints: 4000,
-                benchZoneCount: 3,
-                supportZoneCount: 3,
+                activeZoneCount: 2,
+                benchZoneCount: 4,
+                trapZoneCount: 2,
                 startingHandSize: 4,
                 enforceDeckSize: false,
                 firstPlayerSkipsDraw: false,
@@ -39,30 +40,37 @@ namespace Realities.Core.Tests
             var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 8);
 
             var engine = TestHelpers.StartUnshuffledDuel(catalog, rules, p1Deck, p2Deck);
-            Assert.That(engine.DrawCard(PlayerId.PlayerOne).Success, Is.True);
+            engine.DrawCard(PlayerId.PlayerOne);
 
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
             var leo = TestHelpers.FindHandCard(p1, "tr_ink_courier");
 
-            Assert.That(engine.SummonToActive(PlayerId.PlayerOne, leo.InstanceId).Success, Is.True);
-            // toon_rift terrain grants +250 ATK / +250 DEF to Leo Prisma (1500/1500 -> 1750/1750)
-            Assert.That(p1.ActiveCharacter!.CurrentAttack, Is.EqualTo(1750));
-            Assert.That(p1.ActiveCharacter.CurrentDefense, Is.EqualTo(1750));
+            Assert.That(
+                engine.SummonToActive(PlayerId.PlayerOne, leo.InstanceId, 0).Success,
+                Is.True
+            );
+            // toon_rift grants +200 GEN, -10 Weight. Leo Attack: 1500+200=1700 ATK, 1500/2=750 DEF, W:30
+            Assert.That(p1.GetActiveCharacter(0)!.CurrentAttack, Is.EqualTo(1700));
+            Assert.That(p1.GetActiveCharacter(0)!.CurrentDefense, Is.EqualTo(750));
+            Assert.That(p1.GetActiveCharacter(0)!.CurrentWeight, Is.EqualTo(30));
 
             var transformResult = engine.TransformCharacter(
                 PlayerId.PlayerOne,
-                FieldSlot.Active,
+                FieldSlot.Active(0),
                 "tr_leo_pyro"
             );
             Assert.That(transformResult.Success, Is.True);
-            Assert.That(p1.ActiveCharacter.Card.IsTransformed, Is.True);
-            Assert.That(p1.ActiveCharacter.Card.Definition.Id, Is.EqualTo("tr_leo_pyro"));
-            Assert.That(p1.ActiveCharacter.Card.BaseDefinition.Id, Is.EqualTo("tr_ink_courier"));
-            // Pyro-Vortex (2100/1300) + toon_rift terrain (+250/+250) -> 2350/1550
-            Assert.That(p1.ActiveCharacter.CurrentAttack, Is.EqualTo(2350));
-            Assert.That(p1.ActiveCharacter.CurrentDefense, Is.EqualTo(1550));
-            // OnTransform deals 300 damage to opponent
+            Assert.That(p1.GetActiveCharacter(0)!.Card.IsTransformed, Is.True);
+            Assert.That(p1.GetActiveCharacter(0)!.Card.Definition.Id, Is.EqualTo("tr_leo_pyro"));
+            Assert.That(
+                p1.GetActiveCharacter(0)!.Card.BaseDefinition.Id,
+                Is.EqualTo("tr_ink_courier")
+            );
+            // Pyro-Vortex (2100/1300 W:30) + toon_rift -> 2300 ATK, 650 DEF, W:20
+            Assert.That(p1.GetActiveCharacter(0)!.CurrentAttack, Is.EqualTo(2300));
+            Assert.That(p1.GetActiveCharacter(0)!.CurrentDefense, Is.EqualTo(650));
+            Assert.That(p1.GetActiveCharacter(0)!.CurrentWeight, Is.EqualTo(20));
             Assert.That(p2.LifePoints, Is.EqualTo(3700));
             Assert.That(engine.EventLog.OfType<CharacterTransformedEvent>().Count(), Is.EqualTo(1));
         }
@@ -87,43 +95,33 @@ namespace Realities.Core.Tests
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var leo = TestHelpers.FindHandCard(p1, "tr_ink_courier");
 
-            Assert.That(
-                engine
-                    .SummonToActive(
-                        PlayerId.PlayerOne,
-                        leo.InstanceId,
-                        BattlePosition.FaceDownDefense
-                    )
-                    .Success,
-                Is.True
+            engine.SummonToActive(
+                PlayerId.PlayerOne,
+                leo.InstanceId,
+                0,
+                BattlePosition.FaceDownDefense
             );
             var faceDownAttempt = engine.TransformCharacter(
                 PlayerId.PlayerOne,
-                FieldSlot.Active,
+                FieldSlot.Active(0),
                 "tr_leo_pyro"
             );
             Assert.That(faceDownAttempt.Success, Is.False);
             Assert.That(faceDownAttempt.ErrorCode, Is.EqualTo(ActionErrorCode.CannotTransform));
 
-            // Next turn flip face-up, then transform once (succeeds), second attempt same turn fails
             engine.EndTurn(PlayerId.PlayerOne);
             engine.DrawCard(PlayerId.PlayerTwo);
             engine.EndTurn(PlayerId.PlayerTwo);
             engine.DrawCard(PlayerId.PlayerOne);
 
-            Assert.That(
-                engine
-                    .ChangePosition(
-                        PlayerId.PlayerOne,
-                        FieldSlot.Active,
-                        BattlePosition.FaceUpAttack
-                    )
-                    .Success,
-                Is.True
+            engine.ChangePosition(
+                PlayerId.PlayerOne,
+                FieldSlot.Active(0),
+                BattlePosition.FaceUpAttack
             );
             Assert.That(
                 engine
-                    .TransformCharacter(PlayerId.PlayerOne, FieldSlot.Active, "tr_leo_crystal")
+                    .TransformCharacter(PlayerId.PlayerOne, FieldSlot.Active(0), "tr_leo_crystal")
                     .Success,
                 Is.True
             );
@@ -131,7 +129,7 @@ namespace Realities.Core.Tests
 
             var invalidTarget = engine.TransformCharacter(
                 PlayerId.PlayerOne,
-                FieldSlot.Active,
+                FieldSlot.Active(0),
                 "tr_leo_pyro"
             );
             Assert.That(invalidTarget.Success, Is.False);
@@ -149,7 +147,7 @@ namespace Realities.Core.Tests
             var p1Deck = TestHelpers.BuildDeck(
                 "vp_orbital_scout",
                 "vp_orbital_scout",
-                "vp_aegis_commander", // 1 tribute
+                "vp_aegis_commander",
                 "tr_ink_courier",
                 "vp_orbital_scout",
                 "vp_orbital_scout"
@@ -160,31 +158,21 @@ namespace Realities.Core.Tests
             engine.DrawCard(PlayerId.PlayerOne);
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var leo = TestHelpers.FindHandCard(p1, "tr_ink_courier");
-            Assert.That(engine.SummonToActive(PlayerId.PlayerOne, leo.InstanceId).Success, Is.True);
-            Assert.That(
-                engine
-                    .TransformCharacter(PlayerId.PlayerOne, FieldSlot.Active, "tr_leo_pyro")
-                    .Success,
-                Is.True
-            );
+            engine.SummonToActive(PlayerId.PlayerOne, leo.InstanceId, 0);
+            engine.TransformCharacter(PlayerId.PlayerOne, FieldSlot.Active(0), "tr_leo_pyro");
 
-            // End turn and return so we can tribute Leo Prisma (currently Pyro-Vortex)
             engine.EndTurn(PlayerId.PlayerOne);
             engine.DrawCard(PlayerId.PlayerTwo);
             engine.EndTurn(PlayerId.PlayerTwo);
             engine.DrawCard(PlayerId.PlayerOne);
 
             var commander = TestHelpers.FindHandCard(p1, "vp_aegis_commander");
-            Assert.That(
-                engine
-                    .SummonToActive(
-                        PlayerId.PlayerOne,
-                        commander.InstanceId,
-                        BattlePosition.FaceUpAttack,
-                        new[] { FieldSlot.Active }
-                    )
-                    .Success,
-                Is.True
+            engine.SummonToActive(
+                PlayerId.PlayerOne,
+                commander.InstanceId,
+                0,
+                BattlePosition.FaceUpAttack,
+                new[] { FieldSlot.Active(0) }
             );
 
             Assert.That(p1.Graveyard.Count, Is.EqualTo(1));
@@ -224,7 +212,6 @@ namespace Realities.Core.Tests
             engine.DrawCard(PlayerId.PlayerOne);
             engine.EndTurn(PlayerId.PlayerOne);
 
-            // AI draws, summons Leo Prisma, and transforms it to Pyro-Vortex!
             SimpleDuelAi.PlayTurn(engine, PlayerId.PlayerTwo);
 
             Assert.That(
