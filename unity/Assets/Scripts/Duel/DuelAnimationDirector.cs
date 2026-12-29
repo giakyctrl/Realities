@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Realities.Unity.Visuals;
 using Realities.Unity.World;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Realities.Unity.Duel
 {
