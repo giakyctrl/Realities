@@ -24,7 +24,7 @@ jobs:
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: Check C# formatting
-        run: csharpier check src tests
+        run: csharpier check src tests unity/Assets/Scripts
 
       - name: Build solution (Release)
         run: dotnet build Realities.sln --configuration Release

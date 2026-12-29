@@ -18,7 +18,7 @@ namespace Realities.Core.Tests
             _catalog = TestHelpers.LoadStarterCatalog();
             _rules = new DuelRules(
                 startingLifePoints: 4000,
-                characterZoneCount: 3,
+                benchZoneCount: 3,
                 supportZoneCount: 3,
                 startingHandSize: 4,
                 minDeckSize: 4,
@@ -34,16 +34,19 @@ namespace Realities.Core.Tests
                 "nc_alley_sleuth",
                 "tr_ink_courier",
                 "vp_orbital_scout", // drawn by Rift Research
-                "sp_rift_research", // draw 2
+                "sp_rift_research", // drawn on Turn 1 Draw phase
                 "sp_overclock_surge", // +600 ATK to friendly target
                 "sp_cometic_spark", // 600 damage
-                "sp_lantern_tonic" // +800 LP
+                "sp_lantern_tonic", // +800 LP
+                "vp_solar_lancer"
             );
-            var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 6);
+            var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 8);
 
             var engine = TestHelpers.StartUnshuffledDuel(_catalog, _rules, p1Deck, p2Deck);
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
+
+            Assert.That(engine.DrawCard(PlayerId.PlayerOne).Success, Is.True);
 
             Assert.That(
                 engine
@@ -85,7 +88,7 @@ namespace Realities.Core.Tests
             );
             var scout = TestHelpers.FindHandCard(p1, "vp_orbital_scout");
             Assert.That(
-                engine.NormalSummon(PlayerId.PlayerOne, scout.InstanceId, 0).Success,
+                engine.SummonToBench(PlayerId.PlayerOne, scout.InstanceId, 0).Success,
                 Is.True
             );
 
@@ -94,43 +97,60 @@ namespace Realities.Core.Tests
                     .ActivateSpell(
                         PlayerId.PlayerOne,
                         TestHelpers.FindHandCard(p1, "sp_overclock_surge").InstanceId,
-                        0
+                        FieldSlot.Bench(0)
                     )
                     .Success,
                 Is.True
             );
-            Assert.That(p1.GetCharacter(0)!.CurrentAttack, Is.EqualTo(1900)); // 1300 + 600
+            Assert.That(p1.GetBenchCharacter(0)!.CurrentAttack, Is.EqualTo(1900)); // 1300 + 600
             Assert.That(p1.Graveyard.Count, Is.EqualTo(4));
         }
 
         [Test]
-        public void PhaseCycleFollowsExpectedOrder()
+        public void PhaseCycleFollowsExplicitDrawMainOptionalBattleAndEndOrder()
         {
-            var p1Deck = TestHelpers.RepeatCard("vp_orbital_scout", 6);
-            var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 6);
+            var p1Deck = TestHelpers.RepeatCard("vp_orbital_scout", 8);
+            var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 8);
 
             var engine = TestHelpers.StartUnshuffledDuel(_catalog, _rules, p1Deck, p2Deck);
 
             Assert.That(engine.ActivePlayer, Is.EqualTo(PlayerId.PlayerOne));
-            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Main1));
+            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Draw));
 
-            // Turn 1 skips Battle
-            engine.AdvancePhase(PlayerId.PlayerOne);
+            var endBeforeDraw = engine.EndTurn(PlayerId.PlayerOne);
+            Assert.That(endBeforeDraw.Success, Is.False);
+            Assert.That(endBeforeDraw.ErrorCode, Is.EqualTo(ActionErrorCode.MustDrawFirst));
+
+            // Draw -> Main -> (Turn 1 skips Battle) -> End
+            Assert.That(engine.AdvancePhase(PlayerId.PlayerOne).Success, Is.True);
+            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Main));
+
+            Assert.That(engine.AdvancePhase(PlayerId.PlayerOne).Success, Is.True);
             Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.End));
 
-            engine.AdvancePhase(PlayerId.PlayerOne);
+            // End -> P2 Draw -> Main -> Battle -> End
+            Assert.That(engine.AdvancePhase(PlayerId.PlayerOne).Success, Is.True);
             Assert.That(engine.ActivePlayer, Is.EqualTo(PlayerId.PlayerTwo));
             Assert.That(engine.TurnNumber, Is.EqualTo(2));
-            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Main1));
+            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Draw));
 
-            engine.AdvancePhase(PlayerId.PlayerTwo);
+            Assert.That(engine.DrawCard(PlayerId.PlayerTwo).Success, Is.True);
+            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Main));
+
+            Assert.That(engine.EnterBattlePhase(PlayerId.PlayerTwo).Success, Is.True);
             Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Battle));
 
-            engine.AdvancePhase(PlayerId.PlayerTwo);
-            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Main2));
-
-            engine.AdvancePhase(PlayerId.PlayerTwo);
+            Assert.That(engine.AdvancePhase(PlayerId.PlayerTwo).Success, Is.True);
             Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.End));
+
+            // End -> P1 Turn 3 Draw, direct EndTurn from Main also works (Battle is optional)
+            Assert.That(engine.AdvancePhase(PlayerId.PlayerTwo).Success, Is.True);
+            Assert.That(engine.ActivePlayer, Is.EqualTo(PlayerId.PlayerOne));
+            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Draw));
+            Assert.That(engine.DrawCard(PlayerId.PlayerOne).Success, Is.True);
+            Assert.That(engine.EndTurn(PlayerId.PlayerOne).Success, Is.True);
+            Assert.That(engine.ActivePlayer, Is.EqualTo(PlayerId.PlayerTwo));
+            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Draw));
         }
 
         [Test]
@@ -140,9 +160,9 @@ namespace Realities.Core.Tests
             var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 4);
 
             var deckOutEngine = TestHelpers.StartUnshuffledDuel(_catalog, _rules, p1Deck, p2Deck);
-            Assert.That(deckOutEngine.EndTurn(PlayerId.PlayerOne).Success, Is.True);
+            Assert.That(deckOutEngine.DrawCard(PlayerId.PlayerOne).Success, Is.True);
             Assert.That(deckOutEngine.Status, Is.EqualTo(DuelStatus.Finished));
-            Assert.That(deckOutEngine.Winner, Is.EqualTo(PlayerId.PlayerOne));
+            Assert.That(deckOutEngine.Winner, Is.EqualTo(PlayerId.PlayerTwo));
             Assert.That(deckOutEngine.WinReason, Is.EqualTo(WinReason.DeckOut));
 
             var surrenderEngine = TestHelpers.StartUnshuffledDuel(_catalog, _rules, p1Deck, p2Deck);
@@ -204,13 +224,14 @@ namespace Realities.Core.Tests
                 new SeededRandomSource(seed)
             );
 
+            engine.DrawCard(PlayerId.PlayerOne);
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var p1Monster = p1.Hand.FirstOrDefault(c =>
                 c.Definition.CardType == CardType.Character
             );
             if (p1Monster != null)
             {
-                engine.NormalSummon(PlayerId.PlayerOne, p1Monster.InstanceId, 0);
+                engine.SummonToActive(PlayerId.PlayerOne, p1Monster.InstanceId);
             }
 
             var p1Burn = p1.Hand.FirstOrDefault(c => c.Definition.Id == "sp_cometic_spark");
@@ -221,13 +242,14 @@ namespace Realities.Core.Tests
 
             engine.EndTurn(PlayerId.PlayerOne);
 
+            engine.DrawCard(PlayerId.PlayerTwo);
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
             var p2Monster = p2.Hand.FirstOrDefault(c =>
                 c.Definition.CardType == CardType.Character
             );
             if (p2Monster != null)
             {
-                engine.NormalSummon(PlayerId.PlayerTwo, p2Monster.InstanceId, 0);
+                engine.SummonToActive(PlayerId.PlayerTwo, p2Monster.InstanceId);
             }
 
             engine.EndTurn(PlayerId.PlayerTwo);

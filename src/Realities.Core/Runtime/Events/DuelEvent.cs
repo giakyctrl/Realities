@@ -101,20 +101,20 @@ namespace Realities.Core.Events
             int turnNumber,
             DuelPhase phase,
             PlayerId player,
-            int zoneIndex,
+            FieldSlot slot,
             int cardInstanceId,
             string cardId
         )
             : base(sequenceNumber, turnNumber, phase)
         {
             Player = player;
-            ZoneIndex = zoneIndex;
+            Slot = slot;
             CardInstanceId = cardInstanceId;
             CardId = cardId;
         }
 
         public PlayerId Player { get; }
-        public int ZoneIndex { get; }
+        public FieldSlot Slot { get; }
         public int CardInstanceId { get; }
         public string CardId { get; }
     }
@@ -126,7 +126,7 @@ namespace Realities.Core.Events
             int turnNumber,
             DuelPhase phase,
             PlayerId player,
-            int zoneIndex,
+            FieldSlot slot,
             int cardInstanceId,
             string cardId,
             BattlePosition position,
@@ -135,7 +135,7 @@ namespace Realities.Core.Events
             : base(sequenceNumber, turnNumber, phase)
         {
             Player = player;
-            ZoneIndex = zoneIndex;
+            Slot = slot;
             CardInstanceId = cardInstanceId;
             CardId = cardId;
             Position = position;
@@ -143,11 +143,61 @@ namespace Realities.Core.Events
         }
 
         public PlayerId Player { get; }
-        public int ZoneIndex { get; }
+        public FieldSlot Slot { get; }
         public int CardInstanceId { get; }
         public string CardId { get; }
         public BattlePosition Position { get; }
         public int TributesPaid { get; }
+    }
+
+    public sealed class CharacterPromotedEvent : DuelEvent
+    {
+        public CharacterPromotedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int fromBenchIndex,
+            int cardInstanceId,
+            string cardId
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            FromBenchIndex = fromBenchIndex;
+            CardInstanceId = cardInstanceId;
+            CardId = cardId;
+        }
+
+        public PlayerId Player { get; }
+        public int FromBenchIndex { get; }
+        public int CardInstanceId { get; }
+        public string CardId { get; }
+    }
+
+    public sealed class ActiveSwitchedEvent : DuelEvent
+    {
+        public ActiveSwitchedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int benchIndex,
+            int previousActiveInstanceId,
+            int newActiveInstanceId
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            BenchIndex = benchIndex;
+            PreviousActiveInstanceId = previousActiveInstanceId;
+            NewActiveInstanceId = newActiveInstanceId;
+        }
+
+        public PlayerId Player { get; }
+        public int BenchIndex { get; }
+        public int PreviousActiveInstanceId { get; }
+        public int NewActiveInstanceId { get; }
     }
 
     public sealed class PositionChangedEvent : DuelEvent
@@ -157,7 +207,7 @@ namespace Realities.Core.Events
             int turnNumber,
             DuelPhase phase,
             PlayerId player,
-            int zoneIndex,
+            FieldSlot slot,
             int cardInstanceId,
             BattlePosition previousPosition,
             BattlePosition newPosition
@@ -165,14 +215,14 @@ namespace Realities.Core.Events
             : base(sequenceNumber, turnNumber, phase)
         {
             Player = player;
-            ZoneIndex = zoneIndex;
+            Slot = slot;
             CardInstanceId = cardInstanceId;
             PreviousPosition = previousPosition;
             NewPosition = newPosition;
         }
 
         public PlayerId Player { get; }
-        public int ZoneIndex { get; }
+        public FieldSlot Slot { get; }
         public int CardInstanceId { get; }
         public BattlePosition PreviousPosition { get; }
         public BattlePosition NewPosition { get; }
@@ -187,20 +237,20 @@ namespace Realities.Core.Events
             PlayerId player,
             int cardInstanceId,
             string cardId,
-            int? targetFriendlyZoneIndex
+            FieldSlot? targetSlot
         )
             : base(sequenceNumber, turnNumber, phase)
         {
             Player = player;
             CardInstanceId = cardInstanceId;
             CardId = cardId;
-            TargetFriendlyZoneIndex = targetFriendlyZoneIndex;
+            TargetSlot = targetSlot;
         }
 
         public PlayerId Player { get; }
         public int CardInstanceId { get; }
         public string CardId { get; }
-        public int? TargetFriendlyZoneIndex { get; }
+        public FieldSlot? TargetSlot { get; }
     }
 
     public sealed class StatsModifiedEvent : DuelEvent
@@ -210,7 +260,7 @@ namespace Realities.Core.Events
             int turnNumber,
             DuelPhase phase,
             PlayerId player,
-            int zoneIndex,
+            FieldSlot slot,
             int cardInstanceId,
             int attackDelta,
             int defenseDelta,
@@ -220,7 +270,7 @@ namespace Realities.Core.Events
             : base(sequenceNumber, turnNumber, phase)
         {
             Player = player;
-            ZoneIndex = zoneIndex;
+            Slot = slot;
             CardInstanceId = cardInstanceId;
             AttackDelta = attackDelta;
             DefenseDelta = defenseDelta;
@@ -229,7 +279,7 @@ namespace Realities.Core.Events
         }
 
         public PlayerId Player { get; }
-        public int ZoneIndex { get; }
+        public FieldSlot Slot { get; }
         public int CardInstanceId { get; }
         public int AttackDelta { get; }
         public int DefenseDelta { get; }
@@ -244,24 +294,21 @@ namespace Realities.Core.Events
             int turnNumber,
             DuelPhase phase,
             PlayerId attackerPlayer,
-            int attackerZoneIndex,
             int attackerCardInstanceId,
-            int? defenderZoneIndex,
+            bool isDirectAttack,
             int? defenderCardInstanceId
         )
             : base(sequenceNumber, turnNumber, phase)
         {
             AttackerPlayer = attackerPlayer;
-            AttackerZoneIndex = attackerZoneIndex;
             AttackerCardInstanceId = attackerCardInstanceId;
-            DefenderZoneIndex = defenderZoneIndex;
+            IsDirectAttack = isDirectAttack;
             DefenderCardInstanceId = defenderCardInstanceId;
         }
 
         public PlayerId AttackerPlayer { get; }
-        public int AttackerZoneIndex { get; }
         public int AttackerCardInstanceId { get; }
-        public int? DefenderZoneIndex { get; }
+        public bool IsDirectAttack { get; }
         public int? DefenderCardInstanceId { get; }
     }
 
@@ -272,8 +319,7 @@ namespace Realities.Core.Events
             int turnNumber,
             DuelPhase phase,
             PlayerId attackerPlayer,
-            int attackerZoneIndex,
-            int? defenderZoneIndex,
+            bool isDirectAttack,
             bool attackerDestroyed,
             bool defenderDestroyed,
             int damageToAttackerPlayer,
@@ -282,8 +328,7 @@ namespace Realities.Core.Events
             : base(sequenceNumber, turnNumber, phase)
         {
             AttackerPlayer = attackerPlayer;
-            AttackerZoneIndex = attackerZoneIndex;
-            DefenderZoneIndex = defenderZoneIndex;
+            IsDirectAttack = isDirectAttack;
             AttackerDestroyed = attackerDestroyed;
             DefenderDestroyed = defenderDestroyed;
             DamageToAttackerPlayer = damageToAttackerPlayer;
@@ -291,8 +336,7 @@ namespace Realities.Core.Events
         }
 
         public PlayerId AttackerPlayer { get; }
-        public int AttackerZoneIndex { get; }
-        public int? DefenderZoneIndex { get; }
+        public bool IsDirectAttack { get; }
         public bool AttackerDestroyed { get; }
         public bool DefenderDestroyed { get; }
         public int DamageToAttackerPlayer { get; }
@@ -306,20 +350,20 @@ namespace Realities.Core.Events
             int turnNumber,
             DuelPhase phase,
             PlayerId player,
-            int zoneIndex,
+            FieldSlot slot,
             int cardInstanceId,
             string cardId
         )
             : base(sequenceNumber, turnNumber, phase)
         {
             Player = player;
-            ZoneIndex = zoneIndex;
+            Slot = slot;
             CardInstanceId = cardInstanceId;
             CardId = cardId;
         }
 
         public PlayerId Player { get; }
-        public int ZoneIndex { get; }
+        public FieldSlot Slot { get; }
         public int CardInstanceId { get; }
         public string CardId { get; }
     }

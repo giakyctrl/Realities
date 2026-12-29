@@ -9,14 +9,16 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 ## [Unreleased]
 
 ### Added
+- Modello di campo **Carta Attiva + Panchina** (`FieldSlot`: `1` slot Attivo + `3` slot Panchina in Speed Duel, `1+4` in Classic) con promozione gratuita (`PromoteFromBench`) e scambio (`SwitchActiveWithBench`).
+- Avversario AI deterministico `SimpleDuelAi` (pesca, promozione/evocazione/tributi, magie, scambio Attiva/Panchina, attacco opzionale e fine turno).
+- Progetto Unity pronto all'apertura (`unity/`), già collegato al pacchetto UPM locale `src/Realities.Core` con prototipo giocabile (`DuelSessionController`, `DuelPrototypeHud`, `DuelPrototypeBootstrap`) e copia dello starter pack in `StreamingAssets`.
+- Test NUnit aggiuntivi per flusso esplicito a 4 fasi, Attiva/Panchina, promozione/scambio, sincronizzazione dello starter pack Unity e partite AI vs AI complete.
 - Configurazione dell'ambiente cloud repository-scoped (`.agents/environment.json`) con Git LFS e CSharpier.
 - Fondamenta del repository per Unity + Git LFS: `.gitattributes`, `.gitignore`, `.editorconfig`, `.csharpierignore`, `Directory.Build.props`.
 - Template Issue GitHub (`bug_report.yml`, `feedback.yml`) per segnalazioni Alpha/Beta e bilanciamento carte.
-- Pipeline CI GitHub Actions (`.github/workflows/ci.yml`) con `csharpier check`, build Release e test automatici NUnit.
-- Motore C# puro data-driven `Realities.Core` (`netstandard2.1`, C# 9.0, pronto come pacchetto UPM locale per Unity):
-  - Formato Speed Duel predefinito (`4000 LP`, `3` zone Personaggio + `3` zone Supporto, tributi Lv 1–4 = 0, Lv 5–6 = 1, Lv 7+ = 2) e preset `Classic`.
-  - Sistema carte e universi data-driven con loader JSON (`JsonCardPackLoader`) e validazione (`CardCatalog`).
-  - Macchina a stati turni/fasi, evocazione normale e per tributo, cambio posizione, combattimento, magie (`DrawCards`, `DealDamage`, `HealLifePoints`, `BoostAttack`), resa e sconfitta per deck-out.
-  - RNG deterministico (`SeededRandomSource`) e flusso di eventi immutabile per l'integrazione con Unity 3D e narrativa.
+- Pipeline CI GitHub Actions (`.github/workflows/ci.yml`) con `csharpier check` su `src`, `tests` e `unity/Assets/Scripts`, build Release e test automatici NUnit.
+- Motore C# puro data-driven `Realities.Core` (`netstandard2.1`, C# 9.0, pronto come pacchetto UPM locale per Unity).
 - Pack iniziale originale `data/cards/starter_pack.json` con 4 universi e 18 carte prive di IP protette.
-- Suite di test NUnit 3 (`tests/Realities.Core.Tests`) a copertura di catalogo, tributi, combattimento, magie, fasi e determinismo.
+
+### Changed
+- Semplificato il ciclo del turno in **4 fasi esplicite**: **Fase di Pesca (`Draw`) → Fase Principale (`Main`) → Fase di Attacco (`Battle`, opzionale) → Fine del Turno (`End`)**, con pesca attiva obbligatoria anche al Turno 1 (`FirstPlayerSkipsDraw = false`).

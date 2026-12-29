@@ -18,7 +18,7 @@ namespace Realities.Core.Tests
             _catalog = TestHelpers.LoadStarterCatalog();
             _rules = new DuelRules(
                 startingLifePoints: 4000,
-                characterZoneCount: 3,
+                benchZoneCount: 3,
                 supportZoneCount: 3,
                 startingHandSize: 4,
                 minDeckSize: 4,
@@ -28,7 +28,7 @@ namespace Realities.Core.Tests
         }
 
         [Test]
-        public void FirstTurnSkipsDrawAndBattlePhase()
+        public void FirstTurnStartsInDrawPhaseAndSkipsBattlePhase()
         {
             var p1Deck = TestHelpers.RepeatCard("vp_solar_lancer", 6);
             var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 6);
@@ -36,17 +36,29 @@ namespace Realities.Core.Tests
             var engine = TestHelpers.StartUnshuffledDuel(_catalog, _rules, p1Deck, p2Deck);
 
             Assert.That(engine.TurnNumber, Is.EqualTo(1));
-            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Main1));
+            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Draw));
             Assert.That(engine.GetBoard(PlayerId.PlayerOne).Hand.Count, Is.EqualTo(4));
+
+            Assert.That(engine.DrawCard(PlayerId.PlayerOne).Success, Is.True);
+            Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.Main));
+            Assert.That(engine.GetBoard(PlayerId.PlayerOne).Hand.Count, Is.EqualTo(5));
+
+            var battleTurn1 = engine.EnterBattlePhase(PlayerId.PlayerOne);
+            Assert.That(battleTurn1.Success, Is.False);
+            Assert.That(
+                battleTurn1.ErrorCode,
+                Is.EqualTo(ActionErrorCode.BattleNotAllowedOnFirstTurn)
+            );
 
             Assert.That(engine.AdvancePhase(PlayerId.PlayerOne).Success, Is.True);
             Assert.That(engine.CurrentPhase, Is.EqualTo(DuelPhase.End));
         }
 
         [Test]
-        public void AttackVsAttackResolvesWinTieAndRecoil()
+        public void ActiveVsActiveResolvesWinTieAndRecoil()
         {
             var p1Deck = TestHelpers.BuildDeck(
+                "vp_orbital_scout",
                 "vp_orbital_scout",
                 "vp_orbital_scout",
                 "vp_orbital_scout",
@@ -61,6 +73,7 @@ namespace Realities.Core.Tests
                 "af_ember_drone",
                 "af_ember_drone",
                 "af_ember_drone",
+                "af_ember_drone",
                 "af_ember_drone", // 1400 ATK
                 "af_ember_drone", // 1400 ATK
                 "af_basalt_raider", // 1650 ATK
@@ -71,57 +84,54 @@ namespace Realities.Core.Tests
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
 
-            // Turn 1: P1 summons 1700 ATK
+            // Turn 1: P1 draws and puts 1700 ATK in Active
+            engine.DrawCard(PlayerId.PlayerOne);
             Assert.That(
                 engine
-                    .NormalSummon(
+                    .SummonToActive(
                         PlayerId.PlayerOne,
-                        TestHelpers.FindHandCard(p1, "vp_solar_lancer").InstanceId,
-                        0
+                        TestHelpers.FindHandCard(p1, "vp_solar_lancer").InstanceId
                     )
                     .Success,
                 Is.True
             );
             engine.EndTurn(PlayerId.PlayerOne);
 
-            // Turn 2: P2 summons 1400 ATK and loses against 1700 ATK (300 recoil)
+            // Turn 2: P2 summons 1400 ATK in Active and loses to 1700 ATK (300 recoil)
+            engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
                 engine
-                    .NormalSummon(
+                    .SummonToActive(
                         PlayerId.PlayerTwo,
-                        TestHelpers.FindHandCard(p2, "af_ember_drone").InstanceId,
-                        0
+                        TestHelpers.FindHandCard(p2, "af_ember_drone").InstanceId
                     )
                     .Success,
                 Is.True
             );
-            engine.AdvancePhase(PlayerId.PlayerTwo); // Battle
-            var blockedDirect = engine.DeclareAttack(PlayerId.PlayerTwo, 0, null);
-            Assert.That(blockedDirect.Success, Is.False);
-            Assert.That(blockedDirect.ErrorCode, Is.EqualTo(ActionErrorCode.DirectAttackBlocked));
-
-            Assert.That(engine.DeclareAttack(PlayerId.PlayerTwo, 0, 0).Success, Is.True);
-            Assert.That(p2.GetCharacter(0), Is.Null);
-            Assert.That(p1.GetCharacter(0), Is.Not.Null);
+            Assert.That(engine.EnterBattlePhase(PlayerId.PlayerTwo).Success, Is.True);
+            Assert.That(engine.DeclareAttack(PlayerId.PlayerTwo).Success, Is.True);
+            Assert.That(p2.ActiveCharacter, Is.Null);
+            Assert.That(p1.ActiveCharacter, Is.Not.Null);
             Assert.That(p2.LifePoints, Is.EqualTo(3700));
             engine.EndTurn(PlayerId.PlayerTwo);
 
             // Turn 3: P1 attacks directly for 1700 and cannot attack twice
-            engine.AdvancePhase(PlayerId.PlayerOne); // Battle
-            Assert.That(engine.DeclareAttack(PlayerId.PlayerOne, 0, null).Success, Is.True);
+            engine.DrawCard(PlayerId.PlayerOne);
+            engine.EnterBattlePhase(PlayerId.PlayerOne);
+            Assert.That(engine.DeclareAttack(PlayerId.PlayerOne).Success, Is.True);
             Assert.That(p2.LifePoints, Is.EqualTo(2000));
-            var secondAttack = engine.DeclareAttack(PlayerId.PlayerOne, 0, null);
+            var secondAttack = engine.DeclareAttack(PlayerId.PlayerOne);
             Assert.That(secondAttack.Success, Is.False);
             Assert.That(secondAttack.ErrorCode, Is.EqualTo(ActionErrorCode.AlreadyAttacked));
             engine.EndTurn(PlayerId.PlayerOne);
 
-            // Turn 4: P2 summons 1650 ATK (Wait: P1 still has 1700), P1 ends, P2 ends -> test mutual destruction
+            // Turn 4: P2 summons 1650 ATK
+            engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
                 engine
-                    .NormalSummon(
+                    .SummonToActive(
                         PlayerId.PlayerTwo,
-                        TestHelpers.FindHandCard(p2, "af_basalt_raider").InstanceId,
-                        0
+                        TestHelpers.FindHandCard(p2, "af_basalt_raider").InstanceId
                     )
                     .Success,
                 Is.True
@@ -129,38 +139,44 @@ namespace Realities.Core.Tests
             engine.EndTurn(PlayerId.PlayerTwo);
 
             // Turn 5: P1 destroys 1650 with 1700 (50 damage)
-            engine.AdvancePhase(PlayerId.PlayerOne);
-            Assert.That(engine.DeclareAttack(PlayerId.PlayerOne, 0, 0).Success, Is.True);
+            engine.DrawCard(PlayerId.PlayerOne);
+            engine.EnterBattlePhase(PlayerId.PlayerOne);
+            Assert.That(engine.DeclareAttack(PlayerId.PlayerOne).Success, Is.True);
             Assert.That(p2.LifePoints, Is.EqualTo(1950));
+            Assert.That(p2.ActiveCharacter, Is.Null);
             engine.EndTurn(PlayerId.PlayerOne);
 
-            // Turn 6: P2 summons 1400, P1 will trade 1400 vs 1400 on Turn 7
+            // Turn 6: P2 summons 1400 in Active
+            engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
                 engine
-                    .NormalSummon(
+                    .SummonToActive(
                         PlayerId.PlayerTwo,
-                        TestHelpers.FindHandCard(p2, "af_ember_drone").InstanceId,
-                        0
+                        TestHelpers.FindHandCard(p2, "af_ember_drone").InstanceId
                     )
                     .Success,
                 Is.True
             );
             engine.EndTurn(PlayerId.PlayerTwo);
 
+            // Turn 7: P1 summons 1400 to Bench, switches with Active, trades 1400 vs 1400
+            engine.DrawCard(PlayerId.PlayerOne);
             Assert.That(
                 engine
-                    .NormalSummon(
+                    .SummonToBench(
                         PlayerId.PlayerOne,
                         TestHelpers.FindHandCard(p1, "af_ember_drone").InstanceId,
-                        1
+                        0
                     )
                     .Success,
                 Is.True
             );
-            engine.AdvancePhase(PlayerId.PlayerOne);
-            Assert.That(engine.DeclareAttack(PlayerId.PlayerOne, 1, 0).Success, Is.True);
-            Assert.That(p1.GetCharacter(1), Is.Null);
-            Assert.That(p2.GetCharacter(0), Is.Null);
+            Assert.That(engine.SwitchActiveWithBench(PlayerId.PlayerOne, 0).Success, Is.True);
+            engine.EnterBattlePhase(PlayerId.PlayerOne);
+            Assert.That(engine.DeclareAttack(PlayerId.PlayerOne).Success, Is.True);
+            Assert.That(p1.ActiveCharacter, Is.Null);
+            Assert.That(p2.ActiveCharacter, Is.Null);
+            Assert.That(p1.GetBenchCharacter(0)!.Card.Definition.Id, Is.EqualTo("vp_solar_lancer"));
             Assert.That(p1.LifePoints, Is.EqualTo(4000));
             Assert.That(p2.LifePoints, Is.EqualTo(1950));
         }
@@ -193,13 +209,13 @@ namespace Realities.Core.Tests
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
 
-            // P1 sets Clockwork Warden (2000 DEF) face-down
+            // P1 sets Clockwork Warden (2000 DEF) face-down as Active
+            engine.DrawCard(PlayerId.PlayerOne);
             Assert.That(
                 engine
-                    .NormalSummon(
+                    .SummonToActive(
                         PlayerId.PlayerOne,
                         TestHelpers.FindHandCard(p1, "nc_clockwork_warden").InstanceId,
-                        0,
                         BattlePosition.FaceDownDefense
                     )
                     .Success,
@@ -208,50 +224,57 @@ namespace Realities.Core.Tests
             engine.EndTurn(PlayerId.PlayerOne);
 
             // P2 summons Ember Drone (1400 ATK) and attacks face-down 2000 DEF -> flips + 600 recoil
+            engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
                 engine
-                    .NormalSummon(
+                    .SummonToActive(
                         PlayerId.PlayerTwo,
-                        TestHelpers.FindHandCard(p2, "af_ember_drone").InstanceId,
-                        0
+                        TestHelpers.FindHandCard(p2, "af_ember_drone").InstanceId
                     )
                     .Success,
                 Is.True
             );
-            engine.AdvancePhase(PlayerId.PlayerTwo);
-            Assert.That(engine.DeclareAttack(PlayerId.PlayerTwo, 0, 0).Success, Is.True);
-            Assert.That(p1.GetCharacter(0)!.Position, Is.EqualTo(BattlePosition.FaceUpDefense));
+            engine.EnterBattlePhase(PlayerId.PlayerTwo);
+            Assert.That(engine.DeclareAttack(PlayerId.PlayerTwo).Success, Is.True);
+            Assert.That(p1.ActiveCharacter!.Position, Is.EqualTo(BattlePosition.FaceUpDefense));
             Assert.That(p2.LifePoints, Is.EqualTo(3400));
             Assert.That(engine.EventLog.OfType<PositionChangedEvent>().Count(), Is.EqualTo(1));
             engine.EndTurn(PlayerId.PlayerTwo);
 
             // P1 changes Clockwork Warden to FaceUpAttack (allowed after summoning turn)
+            engine.DrawCard(PlayerId.PlayerOne);
             Assert.That(
-                engine.ChangePosition(PlayerId.PlayerOne, 0, BattlePosition.FaceUpAttack).Success,
+                engine
+                    .ChangePosition(
+                        PlayerId.PlayerOne,
+                        FieldSlot.Active,
+                        BattlePosition.FaceUpAttack
+                    )
+                    .Success,
                 Is.True
             );
             var changeTwice = engine.ChangePosition(
                 PlayerId.PlayerOne,
-                0,
+                FieldSlot.Active,
                 BattlePosition.FaceUpDefense
             );
             Assert.That(changeTwice.Success, Is.False);
             Assert.That(changeTwice.ErrorCode, Is.EqualTo(ActionErrorCode.PositionAlreadyChanged));
 
-            // P1 summons Solar Lancer (1700 ATK) and cannot change position on same turn
+            // P1 puts Solar Lancer (1700 ATK) on Bench and cannot change its position on summon turn
             Assert.That(
                 engine
-                    .NormalSummon(
+                    .SummonToBench(
                         PlayerId.PlayerOne,
                         TestHelpers.FindHandCard(p1, "vp_solar_lancer").InstanceId,
-                        1
+                        0
                     )
                     .Success,
                 Is.True
             );
             var sameTurnChange = engine.ChangePosition(
                 PlayerId.PlayerOne,
-                1,
+                FieldSlot.Bench(0),
                 BattlePosition.FaceUpDefense
             );
             Assert.That(sameTurnChange.Success, Is.False);
@@ -259,27 +282,40 @@ namespace Realities.Core.Tests
                 sameTurnChange.ErrorCode,
                 Is.EqualTo(ActionErrorCode.CannotChangePositionSameTurn)
             );
-
-            // P1 destroys Ember Drone (900 DEF) via Solar Lancer -> Wait, Ember Drone is in FaceUpAttack; test DEF kill on P2 turn 4
+            Assert.That(engine.SwitchActiveWithBench(PlayerId.PlayerOne, 0).Success, Is.True);
+            var switchTwice = engine.SwitchActiveWithBench(PlayerId.PlayerOne, 0);
+            Assert.That(switchTwice.Success, Is.False);
+            Assert.That(switchTwice.ErrorCode, Is.EqualTo(ActionErrorCode.SwitchLimitReached));
             engine.EndTurn(PlayerId.PlayerOne);
+
+            // P2 turns Ember Drone (900 DEF) to FaceUpDefense
+            engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
-                engine.ChangePosition(PlayerId.PlayerTwo, 0, BattlePosition.FaceUpDefense).Success,
+                engine
+                    .ChangePosition(
+                        PlayerId.PlayerTwo,
+                        FieldSlot.Active,
+                        BattlePosition.FaceUpDefense
+                    )
+                    .Success,
                 Is.True
             );
             engine.EndTurn(PlayerId.PlayerTwo);
 
-            engine.AdvancePhase(PlayerId.PlayerOne);
-            Assert.That(engine.DeclareAttack(PlayerId.PlayerOne, 1, 0).Success, Is.True);
-            Assert.That(p2.GetCharacter(0), Is.Null);
-            Assert.That(p2.LifePoints, Is.EqualTo(3400)); // 0 LP damage against defense position
+            // P1 destroys Ember Drone in defense with Solar Lancer -> 0 LP damage
+            engine.DrawCard(PlayerId.PlayerOne);
+            engine.EnterBattlePhase(PlayerId.PlayerOne);
+            Assert.That(engine.DeclareAttack(PlayerId.PlayerOne).Success, Is.True);
+            Assert.That(p2.ActiveCharacter, Is.Null);
+            Assert.That(p2.LifePoints, Is.EqualTo(3400));
         }
 
         [Test]
-        public void DirectAttackDepletingLifePointsEndsDuel()
+        public void DirectAttackSucceedsEvenWhenOpponentHasBenchAndDepletingLifePointsEndsDuel()
         {
             var shortRules = new DuelRules(
                 startingLifePoints: 1500,
-                characterZoneCount: 3,
+                benchZoneCount: 3,
                 supportZoneCount: 3,
                 startingHandSize: 4,
                 minDeckSize: 4,
@@ -287,24 +323,61 @@ namespace Realities.Core.Tests
                 enforceDeckSize: true
             );
 
-            var p1Deck = TestHelpers.RepeatCard("vp_solar_lancer", 6);
-            var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 6);
+            var p1Deck = TestHelpers.RepeatCard("vp_solar_lancer", 8);
+            var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 8);
 
             var engine = TestHelpers.StartUnshuffledDuel(_catalog, shortRules, p1Deck, p2Deck);
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
+            var p2 = engine.GetBoard(PlayerId.PlayerTwo);
 
-            engine.NormalSummon(PlayerId.PlayerOne, p1.Hand[0].InstanceId, 0);
+            engine.DrawCard(PlayerId.PlayerOne);
+            engine.SummonToActive(PlayerId.PlayerOne, p1.Hand[0].InstanceId);
             engine.EndTurn(PlayerId.PlayerOne);
+
+            // P2 puts a monster on Bench only (leaving Active empty!)
+            engine.DrawCard(PlayerId.PlayerTwo);
+            engine.SummonToBench(PlayerId.PlayerTwo, p2.Hand[0].InstanceId, 0);
             engine.EndTurn(PlayerId.PlayerTwo);
 
-            engine.AdvancePhase(PlayerId.PlayerOne); // Battle on Turn 3
-            var attack = engine.DeclareAttack(PlayerId.PlayerOne, 0, null);
+            engine.DrawCard(PlayerId.PlayerOne);
+            engine.EnterBattlePhase(PlayerId.PlayerOne);
+            var attack = engine.DeclareAttack(PlayerId.PlayerOne);
             Assert.That(attack.Success, Is.True);
             Assert.That(engine.Status, Is.EqualTo(DuelStatus.Finished));
             Assert.That(engine.Winner, Is.EqualTo(PlayerId.PlayerOne));
             Assert.That(engine.WinReason, Is.EqualTo(WinReason.LifePointsDepleted));
-            Assert.That(engine.GetBoard(PlayerId.PlayerTwo).LifePoints, Is.EqualTo(0));
+            Assert.That(p2.LifePoints, Is.EqualTo(0));
             Assert.That(engine.EventLog.OfType<DuelEndedEvent>().Count(), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PromoteFromBenchMovesCharacterToEmptyActiveWithoutUsingNormalSummon()
+        {
+            var p1Deck = TestHelpers.RepeatCard("vp_solar_lancer", 8);
+            var p2Deck = TestHelpers.RepeatCard("af_ember_drone", 8);
+
+            var engine = TestHelpers.StartUnshuffledDuel(_catalog, _rules, p1Deck, p2Deck);
+            var p1 = engine.GetBoard(PlayerId.PlayerOne);
+
+            engine.DrawCard(PlayerId.PlayerOne);
+            engine.SummonToBench(PlayerId.PlayerOne, p1.Hand[0].InstanceId, 1);
+            engine.EndTurn(PlayerId.PlayerOne);
+            engine.DrawCard(PlayerId.PlayerTwo);
+            engine.EndTurn(PlayerId.PlayerTwo);
+
+            engine.DrawCard(PlayerId.PlayerOne);
+            Assert.That(engine.PromoteFromBench(PlayerId.PlayerOne, 1).Success, Is.True);
+            Assert.That(p1.ActiveCharacter, Is.Not.Null);
+            Assert.That(p1.GetBenchCharacter(1), Is.Null);
+            Assert.That(p1.NormalSummonsUsedThisTurn, Is.EqualTo(0));
+            Assert.That(p1.SwitchesUsedThisTurn, Is.EqualTo(0));
+            Assert.That(engine.EventLog.OfType<CharacterPromotedEvent>().Count(), Is.EqualTo(1));
+
+            // Normal Summon to Bench is still available in the same turn!
+            Assert.That(
+                engine.SummonToBench(PlayerId.PlayerOne, p1.Hand[0].InstanceId, 0).Success,
+                Is.True
+            );
         }
     }
 }
