@@ -74,9 +74,9 @@ namespace Realities.Core.Tests
                 "af_ember_drone",
                 "af_ember_drone",
                 "af_ember_drone",
-                "af_ember_drone", // 1400 ATK
-                "af_ember_drone", // 1400 ATK
-                "af_basalt_raider", // 1650 ATK
+                "af_ember_drone", // 1800 ATK on abyssal_forge
+                "af_ember_drone", // 1800 ATK on abyssal_forge
+                "vp_orbital_scout", // 1300 ATK on abyssal_forge (mismatched terrain)
                 "af_ember_drone"
             );
 
@@ -84,7 +84,7 @@ namespace Realities.Core.Tests
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
 
-            // Turn 1: P1 draws and puts 1700 ATK in Active
+            // Turn 1: P1 draws and puts Solar Lancer in Active (vanguard_prime: 2000 ATK)
             engine.DrawCard(PlayerId.PlayerOne);
             Assert.That(
                 engine
@@ -97,7 +97,7 @@ namespace Realities.Core.Tests
             );
             engine.EndTurn(PlayerId.PlayerOne);
 
-            // Turn 2: P2 summons 1400 ATK in Active and loses to 1700 ATK (300 recoil)
+            // Turn 2: P2 summons Ember Drone in Active (abyssal_forge: 1800 ATK) and loses to 2000 ATK (200 recoil)
             engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
                 engine
@@ -112,41 +112,41 @@ namespace Realities.Core.Tests
             Assert.That(engine.DeclareAttack(PlayerId.PlayerTwo).Success, Is.True);
             Assert.That(p2.ActiveCharacter, Is.Null);
             Assert.That(p1.ActiveCharacter, Is.Not.Null);
-            Assert.That(p2.LifePoints, Is.EqualTo(3700));
+            Assert.That(p2.LifePoints, Is.EqualTo(3800));
             engine.EndTurn(PlayerId.PlayerTwo);
 
-            // Turn 3: P1 attacks directly for 1700 and cannot attack twice
+            // Turn 3: P1 attacks directly for 2000 and cannot attack twice
             engine.DrawCard(PlayerId.PlayerOne);
             engine.EnterBattlePhase(PlayerId.PlayerOne);
             Assert.That(engine.DeclareAttack(PlayerId.PlayerOne).Success, Is.True);
-            Assert.That(p2.LifePoints, Is.EqualTo(2000));
+            Assert.That(p2.LifePoints, Is.EqualTo(1800));
             var secondAttack = engine.DeclareAttack(PlayerId.PlayerOne);
             Assert.That(secondAttack.Success, Is.False);
             Assert.That(secondAttack.ErrorCode, Is.EqualTo(ActionErrorCode.AlreadyAttacked));
             engine.EndTurn(PlayerId.PlayerOne);
 
-            // Turn 4: P2 summons 1650 ATK
+            // Turn 4: P2 summons Orbital Scout onto abyssal_forge (mismatched terrain -> 1300 ATK)
             engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
                 engine
                     .SummonToActive(
                         PlayerId.PlayerTwo,
-                        TestHelpers.FindHandCard(p2, "af_basalt_raider").InstanceId
+                        TestHelpers.FindHandCard(p2, "vp_orbital_scout").InstanceId
                     )
                     .Success,
                 Is.True
             );
             engine.EndTurn(PlayerId.PlayerTwo);
 
-            // Turn 5: P1 destroys 1650 with 1700 (50 damage)
+            // Turn 5: P1 destroys 1300 with 2000 (700 damage)
             engine.DrawCard(PlayerId.PlayerOne);
             engine.EnterBattlePhase(PlayerId.PlayerOne);
             Assert.That(engine.DeclareAttack(PlayerId.PlayerOne).Success, Is.True);
-            Assert.That(p2.LifePoints, Is.EqualTo(1950));
+            Assert.That(p2.LifePoints, Is.EqualTo(1100));
             Assert.That(p2.ActiveCharacter, Is.Null);
             engine.EndTurn(PlayerId.PlayerOne);
 
-            // Turn 6: P2 summons 1400 in Active
+            // Turn 6: P2 summons Ember Drone in Active (abyssal_forge -> 1800 ATK)
             engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
                 engine
@@ -159,7 +159,7 @@ namespace Realities.Core.Tests
             );
             engine.EndTurn(PlayerId.PlayerTwo);
 
-            // Turn 7: P1 summons 1400 to Bench, switches with Active, trades 1400 vs 1400
+            // Turn 7: P1 summons Ember Drone to Bench (abyssal_forge -> 1800 ATK), switches onto vanguard_prime Active (1400) — Wait: use second scout? No, test Active(1400) vs Active(1800) recoil!
             engine.DrawCard(PlayerId.PlayerOne);
             Assert.That(
                 engine
@@ -172,13 +172,14 @@ namespace Realities.Core.Tests
                 Is.True
             );
             Assert.That(engine.SwitchActiveWithBench(PlayerId.PlayerOne, 0).Success, Is.True);
+            Assert.That(p1.ActiveCharacter!.CurrentAttack, Is.EqualTo(1400)); // off-biome on vanguard_prime
             engine.EnterBattlePhase(PlayerId.PlayerOne);
             Assert.That(engine.DeclareAttack(PlayerId.PlayerOne).Success, Is.True);
-            Assert.That(p1.ActiveCharacter, Is.Null);
-            Assert.That(p2.ActiveCharacter, Is.Null);
+            Assert.That(p1.ActiveCharacter, Is.Null); // 1400 < 1800
+            Assert.That(p2.ActiveCharacter, Is.Not.Null);
             Assert.That(p1.GetBenchCharacter(0)!.Card.Definition.Id, Is.EqualTo("vp_solar_lancer"));
-            Assert.That(p1.LifePoints, Is.EqualTo(4000));
-            Assert.That(p2.LifePoints, Is.EqualTo(1950));
+            Assert.That(p1.LifePoints, Is.EqualTo(3600)); // 400 recoil
+            Assert.That(p2.LifePoints, Is.EqualTo(1100));
         }
 
         [Test]
@@ -190,8 +191,8 @@ namespace Realities.Core.Tests
                 "vp_orbital_scout",
                 "vp_orbital_scout",
                 "vp_orbital_scout",
-                "vp_solar_lancer", // 1700 ATK
-                "nc_clockwork_warden", // 2000 DEF
+                "vp_solar_lancer", // 1700 base ATK
+                "nc_clockwork_warden", // 2300 DEF on noir_citadel
                 "vp_orbital_scout"
             );
             var p2Deck = TestHelpers.BuildDeck(
@@ -200,8 +201,8 @@ namespace Realities.Core.Tests
                 "af_ember_drone",
                 "af_ember_drone",
                 "af_ember_drone",
-                "af_ember_drone", // 1400 ATK
-                "nc_clockwork_warden", // 2000 DEF
+                "af_ember_drone", // 1800 ATK / 800 DEF on abyssal_forge
+                "nc_clockwork_warden",
                 "af_ember_drone"
             );
 
@@ -209,7 +210,7 @@ namespace Realities.Core.Tests
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
 
-            // P1 sets Clockwork Warden (2000 DEF) face-down as Active
+            // P1 sets Clockwork Warden face-down as Active (noir_citadel -> 2300 DEF)
             engine.DrawCard(PlayerId.PlayerOne);
             Assert.That(
                 engine
@@ -223,7 +224,7 @@ namespace Realities.Core.Tests
             );
             engine.EndTurn(PlayerId.PlayerOne);
 
-            // P2 summons Ember Drone (1400 ATK) and attacks face-down 2000 DEF -> flips + 600 recoil
+            // P2 summons Ember Drone (abyssal_forge -> 1800 ATK) and attacks face-down 2300 DEF -> flips + 500 recoil
             engine.DrawCard(PlayerId.PlayerTwo);
             Assert.That(
                 engine
@@ -237,7 +238,7 @@ namespace Realities.Core.Tests
             engine.EnterBattlePhase(PlayerId.PlayerTwo);
             Assert.That(engine.DeclareAttack(PlayerId.PlayerTwo).Success, Is.True);
             Assert.That(p1.ActiveCharacter!.Position, Is.EqualTo(BattlePosition.FaceUpDefense));
-            Assert.That(p2.LifePoints, Is.EqualTo(3400));
+            Assert.That(p2.LifePoints, Is.EqualTo(3500));
             Assert.That(engine.EventLog.OfType<PositionChangedEvent>().Count(), Is.EqualTo(1));
             engine.EndTurn(PlayerId.PlayerTwo);
 
@@ -307,7 +308,7 @@ namespace Realities.Core.Tests
             engine.EnterBattlePhase(PlayerId.PlayerOne);
             Assert.That(engine.DeclareAttack(PlayerId.PlayerOne).Success, Is.True);
             Assert.That(p2.ActiveCharacter, Is.Null);
-            Assert.That(p2.LifePoints, Is.EqualTo(3400));
+            Assert.That(p2.LifePoints, Is.EqualTo(3500));
         }
 
         [Test]

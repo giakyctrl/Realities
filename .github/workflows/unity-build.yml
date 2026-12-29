@@ -1,0 +1,89 @@
+name: Unity Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-license:
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: Check Unity license secrets
+        id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ] || [ -n "$UNITY_SERIAL" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Build Unity automatica non ancora attivata"
+              echo "Per abilitare la compilazione cloud automatica di \`Realities.exe\` su GitHub Actions:"
+              echo "1. Esporta il file di licenza Unity (\`.ulf\`) oppure configura le credenziali Unity Pro."
+              echo "2. Vai su **Settings -> Secrets and variables -> Actions** nel repository GitHub."
+              echo "3. Aggiungi il secret \`UNITY_LICENSE\` (oppure \`UNITY_EMAIL\`, \`UNITY_PASSWORD\`, \`UNITY_SERIAL\`)."
+              echo "4. Al prossimo push su \`main\` o tag \`v0.x.y-alpha.N\`, GitHub compilerà la build Windows 64-bit e pubblicherà automaticamente l'artefatto/release!"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build-windows:
+    needs: check-license
+    if: needs.check-license.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with LFS
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: unity/Library
+          key: Library-StandaloneWindows64-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-StandaloneWindows64-
+
+      - name: Build Windows 64-bit via GameCI
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: unity
+          unityVersion: auto
+          targetPlatform: StandaloneWindows64
+          buildsPath: build
+          buildName: Realities
+          buildMethod: Realities.Unity.Editor.RealitiesBuildScript.BuildFromCi
+
+      - name: Package Windows build
+        run: |
+          cd build/StandaloneWindows64
+          zip -r ../../Realities-Windows64.zip .
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Realities-Windows64
+          path: Realities-Windows64.zip
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Realities-Windows64.zip
+          prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') }}
+          generate_release_notes: true

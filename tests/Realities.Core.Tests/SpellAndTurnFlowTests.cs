@@ -102,7 +102,7 @@ namespace Realities.Core.Tests
                     .Success,
                 Is.True
             );
-            Assert.That(p1.GetBenchCharacter(0)!.CurrentAttack, Is.EqualTo(1900)); // 1300 + 600
+            Assert.That(p1.GetBenchCharacter(0)!.CurrentAttack, Is.EqualTo(2200)); // 1300 base + 300 terrain + 600 spell
             Assert.That(p1.Graveyard.Count, Is.EqualTo(4));
         }
 

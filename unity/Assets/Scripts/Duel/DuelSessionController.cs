@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using Realities.Core.AI;
@@ -15,6 +16,7 @@ namespace Realities.Unity.Duel
         private const int MaxLogEntries = 80;
         private readonly List<string> _recentLog = new List<string>();
         private int _seedCounter = 1;
+        private bool _aiTurnRunning;
 
         public CardCatalog Catalog { get; private set; }
         public DuelEngine Engine { get; private set; }
@@ -23,6 +25,12 @@ namespace Realities.Unity.Duel
             get { return _recentLog; }
         }
         public string LastStatusMessage { get; private set; } = string.Empty;
+        public bool IsAiTurnRunning
+        {
+            get { return _aiTurnRunning; }
+        }
+
+        public event Action OnDuelRestarted;
 
         private void Awake()
         {
@@ -47,7 +55,10 @@ namespace Realities.Unity.Duel
 
         public void StartNewDuel(int seed)
         {
+            StopAllCoroutines();
+            _aiTurnRunning = false;
             _recentLog.Clear();
+
             var playerDeck = BuildStarterDeck();
             var aiDeck = BuildStarterDeck();
 
@@ -66,57 +77,62 @@ namespace Realities.Unity.Duel
             Engine.OnEvent += HandleDuelEvent;
 
             AddLog("Nuovo duello avviato (seed " + seed + "). Inizia nella Fase di Pesca!");
-            LastStatusMessage = "Premi 'Pesca Carta dal Mazzo' per iniziare il tuo turno.";
+            LastStatusMessage = "Clicca il Mazzo o premi 'Pesca Carta' per iniziare il turno.";
+
+            if (OnDuelRestarted != null)
+            {
+                OnDuelRestarted.Invoke();
+            }
         }
 
         public void DrawCard()
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
                 return;
             }
 
             ApplyResult(
                 Engine.DrawCard(PlayerId.PlayerOne),
-                "Carta pescata! Ora sei nella Fase Principale."
+                "Carta pescata! Clicca una carta in mano e poi uno slot del tavolo."
             );
         }
 
-        public void SummonToActive(
+        public bool SummonToActive(
             int handCardInstanceId,
             BattlePosition position,
             IReadOnlyList<FieldSlot> tributeSlots
         )
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
-                return;
+                return false;
             }
 
-            ApplyResult(
+            return ApplyResult(
                 Engine.SummonToActive(
                     PlayerId.PlayerOne,
                     handCardInstanceId,
                     position,
                     tributeSlots
                 ),
-                "Personaggio evocato nello slot Attivo."
+                "Personaggio evocato nello slot Attivo!"
             );
         }
 
-        public void SummonToBench(
+        public bool SummonToBench(
             int handCardInstanceId,
             int benchIndex,
             BattlePosition position,
             IReadOnlyList<FieldSlot> tributeSlots
         )
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
-                return;
+                return false;
             }
 
-            ApplyResult(
+            return ApplyResult(
                 Engine.SummonToBench(
                     PlayerId.PlayerOne,
                     handCardInstanceId,
@@ -124,88 +140,88 @@ namespace Realities.Unity.Duel
                     position,
                     tributeSlots
                 ),
-                "Personaggio posizionato in Panchina " + (benchIndex + 1) + "."
+                "Personaggio posizionato in Panchina " + (benchIndex + 1) + "!"
             );
         }
 
-        public void PromoteFromBench(int benchIndex)
+        public bool PromoteFromBench(int benchIndex)
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
-                return;
+                return false;
             }
 
-            ApplyResult(
+            return ApplyResult(
                 Engine.PromoteFromBench(PlayerId.PlayerOne, benchIndex),
                 "Personaggio promosso dalla Panchina " + (benchIndex + 1) + " allo slot Attivo."
             );
         }
 
-        public void SwitchActiveWithBench(int benchIndex)
+        public bool SwitchActiveWithBench(int benchIndex)
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
-                return;
+                return false;
             }
 
-            ApplyResult(
+            return ApplyResult(
                 Engine.SwitchActiveWithBench(PlayerId.PlayerOne, benchIndex),
                 "Carta Attiva scambiata con Panchina " + (benchIndex + 1) + "."
             );
         }
 
-        public void ChangePosition(FieldSlot slot, BattlePosition newPosition)
+        public bool ChangePosition(FieldSlot slot, BattlePosition newPosition)
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
-                return;
+                return false;
             }
 
-            ApplyResult(
+            return ApplyResult(
                 Engine.ChangePosition(PlayerId.PlayerOne, slot, newPosition),
                 "Posizione cambiata."
             );
         }
 
-        public void ActivateSpell(int handCardInstanceId, FieldSlot? targetFriendlySlot)
+        public bool ActivateSpell(int handCardInstanceId, FieldSlot? targetFriendlySlot)
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
-                return;
+                return false;
             }
 
-            ApplyResult(
+            return ApplyResult(
                 Engine.ActivateSpell(PlayerId.PlayerOne, handCardInstanceId, targetFriendlySlot),
                 "Magia attivata!"
             );
         }
 
-        public void EnterBattlePhase()
+        public bool EnterBattlePhase()
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
-                return;
+                return false;
             }
 
-            ApplyResult(
+            return ApplyResult(
                 Engine.EnterBattlePhase(PlayerId.PlayerOne),
-                "Sei nella Fase di Attacco! Attacca con la tua Carta Attiva o termina il turno."
+                "Fase di Attacco! Clicca l'avversario o premi 'Attacca!'."
             );
         }
 
-        public void DeclareAttack()
+        public bool DeclareAttack()
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
-                return;
+                return false;
             }
 
-            ApplyResult(Engine.DeclareAttack(PlayerId.PlayerOne), "Attacco eseguito!");
+            return ApplyResult(Engine.DeclareAttack(PlayerId.PlayerOne), "Attacco eseguito!");
         }
 
         public void EndTurn()
         {
-            if (!EnsureReady())
+            if (!EnsureReady() || _aiTurnRunning)
             {
                 return;
             }
@@ -219,17 +235,11 @@ namespace Realities.Unity.Duel
 
             if (Engine.Status == DuelStatus.InProgress && Engine.ActivePlayer == PlayerId.PlayerTwo)
             {
-                AddLog("--- Turno dell'Avversario AI ---");
-                SimpleDuelAi.PlayTurn(Engine, PlayerId.PlayerTwo);
+                StartCoroutine(RunAiTurnRoutine());
             }
-
-            if (Engine.Status == DuelStatus.Finished)
+            else if (Engine.Status == DuelStatus.Finished)
             {
                 LastStatusMessage = FormatDuelEnded();
-            }
-            else
-            {
-                LastStatusMessage = "Tocca a te! Fase di Pesca: pesca una carta dal mazzo.";
             }
         }
 
@@ -240,6 +250,8 @@ namespace Realities.Unity.Duel
                 return;
             }
 
+            StopAllCoroutines();
+            _aiTurnRunning = false;
             ApplyResult(Engine.Surrender(PlayerId.PlayerOne), FormatDuelEnded());
         }
 
@@ -271,17 +283,40 @@ namespace Realities.Unity.Duel
             return "Duello terminato! Vincitore: " + winnerLabel + " (" + Engine.WinReason + ").";
         }
 
+        private IEnumerator RunAiTurnRoutine()
+        {
+            _aiTurnRunning = true;
+            LastStatusMessage = "Turno dell'Avversario AI...";
+            AddLog("--- Turno dell'Avversario AI ---");
+            yield return new WaitForSeconds(0.42f);
+
+            if (Engine != null && Engine.Status == DuelStatus.InProgress)
+            {
+                SimpleDuelAi.PlayTurn(Engine, PlayerId.PlayerTwo);
+            }
+
+            _aiTurnRunning = false;
+            if (Engine != null && Engine.Status == DuelStatus.Finished)
+            {
+                LastStatusMessage = FormatDuelEnded();
+            }
+            else
+            {
+                LastStatusMessage = "Tocca a te! Fase di Pesca: clicca il Mazzo per pescare.";
+            }
+        }
+
         private bool EnsureReady()
         {
             return Engine != null && Catalog != null;
         }
 
-        private void ApplyResult(ActionResult result, string successMessage)
+        private bool ApplyResult(ActionResult result, string successMessage)
         {
             if (!result.Success)
             {
                 LastStatusMessage = "Azione non valida: " + result.ErrorMessage;
-                return;
+                return false;
             }
 
             if (Engine.Status == DuelStatus.Finished)
@@ -292,6 +327,8 @@ namespace Realities.Unity.Duel
             {
                 LastStatusMessage = successMessage;
             }
+
+            return true;
         }
 
         private void HandleDuelEvent(DuelEvent duelEvent)
@@ -337,6 +374,38 @@ namespace Realities.Unity.Duel
                     + FormatSlot(summoned.Slot)
                     + (summoned.TributesPaid > 0 ? " (" + summoned.TributesPaid + " tributi)" : "")
                     + ".";
+            }
+
+            if (duelEvent is TileTerrainChangedEvent terrainChanged)
+            {
+                return "[T"
+                    + terrainChanged.TurnNumber
+                    + "] Terreno "
+                    + FormatPlayer(terrainChanged.Player)
+                    + " ("
+                    + FormatSlot(terrainChanged.Slot)
+                    + ") -> "
+                    + GetTerrainName(terrainChanged.NewUniverseId)
+                    + "!";
+            }
+
+            if (duelEvent is TerrainComboUpdatedEvent combo)
+            {
+                if (!combo.HasAffinity)
+                {
+                    return string.Empty;
+                }
+
+                return "[T"
+                    + combo.TurnNumber
+                    + "] Combo Terreno "
+                    + FormatSlot(combo.Slot)
+                    + (combo.HasResonance ? " (RISONANZA!)" : "")
+                    + ": "
+                    + FormatSigned(combo.TerrainAttackBonus)
+                    + " ATK / "
+                    + FormatSigned(combo.TerrainDefenseBonus)
+                    + " DEF.";
             }
 
             if (duelEvent is CharacterPromotedEvent promoted)
@@ -445,6 +514,22 @@ namespace Realities.Unity.Duel
             return cardId;
         }
 
+        private string GetTerrainName(string universeId)
+        {
+            if (
+                !string.IsNullOrEmpty(universeId)
+                && Catalog != null
+                && Catalog.TryGetUniverse(universeId, out var universe)
+            )
+            {
+                return string.IsNullOrEmpty(universe.TerrainName)
+                    ? universe.DisplayName
+                    : universe.TerrainName;
+            }
+
+            return "Neutrale";
+        }
+
         private static string FormatPlayer(PlayerId player)
         {
             return player == PlayerId.PlayerOne ? "Giocatore" : "Avversario AI";
@@ -453,6 +538,11 @@ namespace Realities.Unity.Duel
         private static string FormatSlot(FieldSlot slot)
         {
             return slot.IsActive ? "Attivo" : "Panchina " + (slot.BenchIndex + 1);
+        }
+
+        private static string FormatSigned(int value)
+        {
+            return value >= 0 ? "+" + value : value.ToString();
         }
 
         private void AddLog(string message)
@@ -469,8 +559,6 @@ namespace Realities.Unity.Duel
             return new List<string>
             {
                 "vp_orbital_scout",
-                "vp_orbital_scout",
-                "vp_solar_lancer",
                 "vp_solar_lancer",
                 "vp_aegis_commander",
                 "vp_nova_sovereign",
@@ -486,8 +574,10 @@ namespace Realities.Unity.Duel
                 "af_monolith_titan",
                 "sp_rift_research",
                 "sp_overclock_surge",
-                "sp_cometic_spark",
-                "sp_lantern_tonic",
+                "sp_orbital_beacon",
+                "sp_noir_downpour",
+                "sp_ink_splash",
+                "sp_magma_eruption",
             };
         }
 

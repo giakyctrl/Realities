@@ -1,31 +1,47 @@
 {
   "packId": "realities_starter_01",
   "name": "Realities Starter Multiverse Pack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "universes": [
     {
       "id": "vanguard_prime",
       "displayName": "Vanguard Prime",
       "description": "Difensori cosmici e pionieri tecnologici che proteggono i confini tra le dimensioni.",
-      "accentColorHex": "#3B82F6"
+      "accentColorHex": "#3B82F6",
+      "terrainName": "Piattaforma Cosmica",
+      "terrainAttackBonus": 300,
+      "terrainDefenseBonus": 0,
+      "terrainDescription": "I personaggi Vanguard Prime ottengono +300 ATK."
     },
     {
       "id": "noir_citadel",
       "displayName": "Noir Citadel",
       "description": "Vigilanti notturni, investigatori e mistici dell'ombra attivi nelle metropoli piovose.",
-      "accentColorHex": "#64748B"
+      "accentColorHex": "#64748B",
+      "terrainName": "Vicolo Piovoso",
+      "terrainAttackBonus": 200,
+      "terrainDefenseBonus": 300,
+      "terrainDescription": "I personaggi Noir Citadel ottengono +200 ATK e +300 DEF."
     },
     {
       "id": "toon_rift",
       "displayName": "Toon Rift",
       "description": "Burloni animati e spiriti caotici capaci di piegare le regole fisiche con umorismo surreale.",
-      "accentColorHex": "#F59E0B"
+      "accentColorHex": "#F59E0B",
+      "terrainName": "Fenditura d'Inchiostro",
+      "terrainAttackBonus": 250,
+      "terrainDefenseBonus": 250,
+      "terrainDescription": "I personaggi Toon Rift ottengono +250 ATK e +250 DEF."
     },
     {
       "id": "abyssal_forge",
       "displayName": "Abyssal Forge",
       "description": "Titani dimensionali, macchine d'assedio e conquistatori nati nel cuore delle fratture.",
-      "accentColorHex": "#EF4444"
+      "accentColorHex": "#EF4444",
+      "terrainName": "Forgia Vulcanica",
+      "terrainAttackBonus": 400,
+      "terrainDefenseBonus": -100,
+      "terrainDescription": "I personaggi Abyssal Forge ottengono +400 ATK ma -100 DEF."
     }
   ],
   "cards": [
@@ -314,6 +330,118 @@
           "amount": 800,
           "requiresFriendlyTarget": false,
           "description": "Ripristina 800 Life Points."
+        }
+      ]
+    },
+    {
+      "id": "sp_orbital_beacon",
+      "name": "Faro Orbitale",
+      "universeId": "vanguard_prime",
+      "cardType": "Spell",
+      "level": 0,
+      "attack": 0,
+      "defense": 0,
+      "tags": ["terraform", "draw"],
+      "description": "Trasforma uno slot tuo in Piattaforma Cosmica (Vanguard Prime) e pesca 1 carta.",
+      "effects": [
+        {
+          "trigger": "OnActivate",
+          "action": "TerraformSlot",
+          "amount": 0,
+          "requiresFriendlyTarget": true,
+          "targetUniverseId": "vanguard_prime",
+          "description": "Trasforma lo slot bersaglio in Piattaforma Cosmica."
+        },
+        {
+          "trigger": "OnActivate",
+          "action": "DrawCards",
+          "amount": 1,
+          "requiresFriendlyTarget": false,
+          "description": "Pesca 1 carta."
+        }
+      ]
+    },
+    {
+      "id": "sp_noir_downpour",
+      "name": "Acquazzone Noir",
+      "universeId": "noir_citadel",
+      "cardType": "Spell",
+      "level": 0,
+      "attack": 0,
+      "defense": 0,
+      "tags": ["terraform", "heal"],
+      "description": "Trasforma uno slot tuo in Vicolo Piovoso (Noir Citadel) e recuperi 400 LP.",
+      "effects": [
+        {
+          "trigger": "OnActivate",
+          "action": "TerraformSlot",
+          "amount": 0,
+          "requiresFriendlyTarget": true,
+          "targetUniverseId": "noir_citadel",
+          "description": "Trasforma lo slot bersaglio in Vicolo Piovoso."
+        },
+        {
+          "trigger": "OnActivate",
+          "action": "HealLifePoints",
+          "amount": 400,
+          "requiresFriendlyTarget": false,
+          "description": "Ripristina 400 Life Points."
+        }
+      ]
+    },
+    {
+      "id": "sp_ink_splash",
+      "name": "Secchio d'Inchiostro",
+      "universeId": "toon_rift",
+      "cardType": "Spell",
+      "level": 0,
+      "attack": 0,
+      "defense": 0,
+      "tags": ["terraform", "draw"],
+      "description": "Trasforma uno slot tuo in Fenditura d'Inchiostro (Toon Rift) e pesca 1 carta.",
+      "effects": [
+        {
+          "trigger": "OnActivate",
+          "action": "TerraformSlot",
+          "amount": 0,
+          "requiresFriendlyTarget": true,
+          "targetUniverseId": "toon_rift",
+          "description": "Trasforma lo slot bersaglio in Fenditura d'Inchiostro."
+        },
+        {
+          "trigger": "OnActivate",
+          "action": "DrawCards",
+          "amount": 1,
+          "requiresFriendlyTarget": false,
+          "description": "Pesca 1 carta."
+        }
+      ]
+    },
+    {
+      "id": "sp_magma_eruption",
+      "name": "Colata Abissale",
+      "universeId": "abyssal_forge",
+      "cardType": "Spell",
+      "level": 0,
+      "attack": 0,
+      "defense": 0,
+      "tags": ["terraform", "burn"],
+      "description": "Trasforma uno slot tuo in Forgia Vulcanica (Abyssal Forge) e infligge 300 danni.",
+      "effects": [
+        {
+          "trigger": "OnActivate",
+          "action": "TerraformSlot",
+          "amount": 0,
+          "requiresFriendlyTarget": true,
+          "targetUniverseId": "abyssal_forge",
+          "description": "Trasforma lo slot bersaglio in Forgia Vulcanica."
+        },
+        {
+          "trigger": "OnActivate",
+          "action": "DealDamage",
+          "amount": 300,
+          "requiresFriendlyTarget": false,
+          "description": "Infligge 300 danni all'avversario."
         }
       ]
     }

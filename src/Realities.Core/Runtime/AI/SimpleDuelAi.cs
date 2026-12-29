@@ -290,6 +290,68 @@ namespace Realities.Core.AI
                         }
 
                         break;
+                    case EffectActionType.TerraformSlot:
+                        var desiredUniverse = !string.IsNullOrWhiteSpace(effect.TargetUniverseId)
+                            ? effect.TargetUniverseId
+                            : spell.Definition.UniverseId;
+                        if (
+                            board.ActiveCharacter != null
+                            && string.Equals(
+                                board.ActiveCharacter.Card.Definition.UniverseId,
+                                desiredUniverse,
+                                StringComparison.Ordinal
+                            )
+                            && !string.Equals(
+                                board.ActiveTerrain,
+                                desiredUniverse,
+                                StringComparison.Ordinal
+                            )
+                        )
+                        {
+                            targetSlot = FieldSlot.Active;
+                            isUseful = true;
+                        }
+                        else
+                        {
+                            for (var b = 0; b < board.BenchZones.Count; b++)
+                            {
+                                var benchChar = board.BenchZones[b];
+                                if (
+                                    benchChar != null
+                                    && string.Equals(
+                                        benchChar.Card.Definition.UniverseId,
+                                        desiredUniverse,
+                                        StringComparison.Ordinal
+                                    )
+                                    && !string.Equals(
+                                        board.BenchTerrains[b],
+                                        desiredUniverse,
+                                        StringComparison.Ordinal
+                                    )
+                                )
+                                {
+                                    targetSlot = FieldSlot.Bench(b);
+                                    isUseful = true;
+                                    break;
+                                }
+                            }
+
+                            if (
+                                !targetSlot.HasValue
+                                && board.ActiveCharacter == null
+                                && !string.Equals(
+                                    board.ActiveTerrain,
+                                    desiredUniverse,
+                                    StringComparison.Ordinal
+                                )
+                            )
+                            {
+                                targetSlot = FieldSlot.Active;
+                                isUseful = true;
+                            }
+                        }
+
+                        break;
                 }
             }
 

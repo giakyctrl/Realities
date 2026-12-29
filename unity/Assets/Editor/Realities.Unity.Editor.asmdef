@@ -1,0 +1,27 @@
+{
+  "name": "Realities.Unity.Editor",
+  "rootNamespace": "Realities.Unity.Editor",
+  "references": [
+    "Realities.Core",
+    "Realities.Unity",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "com.unity.render-pipelines.universal",
+      "expression": "",
+      "define": "REALITIES_HAS_URP"
+    }
+  ],
+  "noEngineReferences": false
+}
