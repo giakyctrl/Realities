@@ -1,0 +1,58 @@
+name: Bug Report
+description: Segnala un bug nelle versioni Alpha/Beta di Realities
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Versione / Tag
+      description: Indica la release GitHub o il branch (es. v0.1.0-alpha.1, develop)
+      placeholder: v0.1.0-alpha.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Piattaforma / OS
+      options:
+        - Windows 64-bit
+        - Linux / Steam Deck
+        - macOS
+        - Cloud / Solo Realities.Core (.NET)
+    validations:
+      required: true
+
+  - type: input
+    id: seed
+    attributes:
+      label: Seed del duello o area di gioco (opzionale)
+      description: Se il bug riguarda un duello, incolla il seed per riprodurlo in modo deterministico.
+      placeholder: "es. seed 42 / Hub Centrale"
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passi per riprodurre
+      description: Descrivi passo dopo passo come riprodurre il problema.
+      placeholder: |
+        1. Avvia un duello con lo starter pack
+        2. Evoca per tributo ...
+        3. Attacca ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Comportamento atteso vs effettivo
+      description: Cosa ti aspettavi succedesse e cosa è successo invece?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log o screenshot (opzionale)
+      description: Incolla eventuali stack trace o allega screenshot.

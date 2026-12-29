@@ -1,0 +1,53 @@
+# Unity generated directories (root and unity/ subfolder)
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+Assets/AssetStoreTools*
+unity/Assets/AssetStoreTools*
+
+# Unity generated files
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.unityproj
+sysinfo.txt
+*.apk
+*.aab
+*.app
+crashlytics-build.properties
+
+# Unity-generated IDE projects (keep Realities.sln, src/**/*.csproj, tests/**/*.csproj tracked)
+unity/*.csproj
+unity/*.sln
+Assembly-CSharp*.csproj
+*.csproj.user
+
+# .NET build artifacts and outputs
+.artifacts/
+bin/
+obj/
+TestResults/
+
+# IDE and editor files
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
