@@ -66,6 +66,7 @@ namespace Realities.Unity.Duel
 
             hud.Initialize(session, table, camController);
             table.SetHud(hud);
+            camController.SetHud(hud);
         }
     }
 }

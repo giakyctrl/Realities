@@ -1,3 +1,4 @@
+#nullable enable
 namespace Realities.Core.Cards
 {
     public enum CardType

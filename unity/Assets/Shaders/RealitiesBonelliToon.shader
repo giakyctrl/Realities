@@ -4,14 +4,16 @@ Shader "Realities/BonelliToon"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (0.92, 0.89, 0.82, 1)
-        _MidColor ("Midtone Color", Color) = (0.62, 0.59, 0.62, 1)
-        _ShadowColor ("Shadow Color", Color) = (0.16, 0.16, 0.22, 1)
+        _MidColor ("Midtone Color", Color) = (0.64, 0.61, 0.66, 1)
+        _ShadowColor ("Shadow Color", Color) = (0.17, 0.18, 0.26, 1)
         _OutlineColor ("Ink Outline Color", Color) = (0.04, 0.04, 0.06, 1)
         _OutlineWidth ("Ink Outline Width", Range(0, 0.05)) = 0.004
-        _HatchStrength ("Crosshatch Strength", Range(0, 1)) = 0.18
+        _HatchStrength ("Crosshatch Strength", Range(0, 1)) = 0.20
         _HatchScale ("Crosshatch Scale", Range(1, 30)) = 9.0
-        _RimColor ("Rim Color", Color) = (0.95, 0.88, 0.72, 1)
-        _RimPower ("Rim Power", Range(1, 8)) = 3.5
+        _RimColor ("Rim Color", Color) = (0.96, 0.88, 0.72, 1)
+        _RimPower ("Rim Power", Range(1, 8)) = 3.2
+        _SpecColor ("Specular Color", Color) = (0.98, 0.90, 0.72, 1)
+        _SpecSmoothness ("Specular Smoothness", Range(0.05, 1)) = 0.35
         [HDR] _EmissionColor ("Emission Color", Color) = (0, 0, 0, 1)
     }
 
@@ -35,6 +37,7 @@ Shader "Realities/BonelliToon"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fog
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
 
@@ -55,6 +58,8 @@ Shader "Realities/BonelliToon"
                 float _HatchScale;
                 float4 _RimColor;
                 float _RimPower;
+                float4 _SpecColor;
+                float _SpecSmoothness;
                 float4 _EmissionColor;
             CBUFFER_END
 
@@ -72,6 +77,7 @@ Shader "Realities/BonelliToon"
                 float3 positionWS : TEXCOORD1;
                 float3 normalWS : TEXCOORD2;
                 float4 shadowCoord : TEXCOORD3;
+                float fogFactor : TEXCOORD4;
             };
 
             Varyings vert(Attributes v)
@@ -83,16 +89,30 @@ Shader "Realities/BonelliToon"
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.uv = TRANSFORM_TEX(v.uv, _BaseMap);
                 o.shadowCoord = GetShadowCoord(posInputs);
+                o.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
                 return o;
             }
 
-            half ComputeCrosshatch(float2 screenPos, float intensity)
+            half ComputeCrosshatchAA(float2 coords, float shadowStrength)
             {
-                float2 p = screenPos * _HatchScale;
-                float lineA = step(0.86, frac(p.x * 0.7 + p.y * 0.7));
-                float lineB = step(0.89, frac(p.x * 0.7 - p.y * 0.7));
-                float hatch = saturate(lineA * 0.55 + lineB * step(0.48, intensity));
-                return hatch * _HatchStrength * intensity;
+                float2 p = coords * _HatchScale;
+                float dA = abs(frac(p.x * 0.72 + p.y * 0.68) - 0.5);
+                float fwA = max(fwidth(p.x * 0.72 + p.y * 0.68), 0.015);
+                float lineA = 1.0 - smoothstep(0.08 - fwA, 0.12 + fwA, dA);
+
+                float dB = abs(frac(p.x * 0.68 - p.y * 0.72) - 0.5);
+                float fwB = max(fwidth(p.x * 0.68 - p.y * 0.72), 0.015);
+                float lineB = 1.0 - smoothstep(0.07 - fwB, 0.11 + fwB, dB);
+
+                float crossMask = smoothstep(0.42, 0.78, shadowStrength);
+                float hatch = saturate(lineA * 0.55 + lineB * 0.45 * crossMask);
+                return hatch * _HatchStrength * shadowStrength;
+            }
+
+            half ComputeInkGrain(float2 worldXZ)
+            {
+                float g = sin(worldXZ.x * 41.3 + worldXZ.y * 19.7) * sin(worldXZ.x * 17.1 - worldXZ.y * 53.9);
+                return g * 0.025;
             }
 
             half4 frag(Varyings i) : SV_Target
@@ -102,11 +122,15 @@ Shader "Realities/BonelliToon"
                 float3 normalWS = normalize(i.normalWS);
                 float3 viewDirWS = normalize(GetWorldSpaceViewDir(i.positionWS));
 
-                // Evaluate main light + additional point/spot lights (hideout pendant lamp).
+                // Evaluate main directional light + additional point/spot lights (pendant lamp, moonlight, candle).
                 Light mainLight = GetMainLight(i.shadowCoord);
                 float mainNdotL = saturate(dot(normalWS, mainLight.direction)) * mainLight.shadowAttenuation;
                 float lightEnergy = mainNdotL * dot(mainLight.color, float3(0.299, 0.587, 0.114));
                 half3 lightTint = mainLight.color * mainNdotL;
+
+                float specPower = lerp(12.0, 96.0, _SpecSmoothness);
+                float3 halfMain = normalize(mainLight.direction + viewDirWS);
+                float specAccum = pow(saturate(dot(normalWS, halfMain)), specPower) * mainNdotL * 0.45;
 
                 #ifdef _ADDITIONAL_LIGHTS
                 uint additionalCount = GetAdditionalLightsCount();
@@ -115,30 +139,47 @@ Shader "Realities/BonelliToon"
                     Light addLight = GetAdditionalLight(idx, i.positionWS);
                     float atten = addLight.distanceAttenuation * addLight.shadowAttenuation;
                     float ndl = saturate(dot(normalWS, addLight.direction)) * atten;
-                    lightEnergy += ndl * dot(addLight.color, float3(0.299, 0.587, 0.114));
+                    float lum = dot(addLight.color, float3(0.299, 0.587, 0.114));
+                    lightEnergy += ndl * lum;
                     lightTint += addLight.color * ndl;
+
+                    float3 halfAdd = normalize(addLight.direction + viewDirWS);
+                    specAccum += pow(saturate(dot(normalWS, halfAdd)), specPower) * ndl * lum * 0.55;
                 }
                 #endif
 
-                float band = saturate(lightEnergy * 0.85 + 0.18);
-                float midStep = smoothstep(0.24, 0.35, band);
-                float litStep = smoothstep(0.54, 0.66, band);
+                // 3-band Bonelli chiaroscuro cel ramp.
+                float band = saturate(lightEnergy * 0.72 + 0.14);
+                float midStep = smoothstep(0.22, 0.34, band);
+                float litStep = smoothstep(0.54, 0.68, band);
 
                 half3 toonTone = lerp(_ShadowColor.rgb, _MidColor.rgb, midStep);
                 toonTone = lerp(toonTone, half3(1.0, 0.97, 0.92), litStep);
 
-                // Subtle Italian comic ink crosshatching in deeper shadow bands.
-                float shadowAmount = 1.0 - smoothstep(0.18, 0.48, band);
-                float2 hatchCoords = i.positionWS.xy + i.positionWS.zy * 0.65;
-                half hatch = ComputeCrosshatch(hatchCoords, shadowAmount);
+                // Hemispherical ambient bounce: warm bounce from lower lamp/wood, cool midnight from above.
+                float hemi = normalWS.y * 0.5 + 0.5;
+                half3 hemiFill = lerp(half3(0.22, 0.17, 0.14), half3(0.14, 0.17, 0.25), hemi) * (1.0 - litStep * 0.6);
+
+                // Anti-aliased comic ink crosshatching strictly in deep shadows.
+                float shadowAmount = 1.0 - smoothstep(0.15, 0.46, band);
+                float2 hatchCoords = i.positionWS.xy + i.positionWS.zy * 0.68;
+                half hatch = ComputeCrosshatchAA(hatchCoords, shadowAmount);
                 toonTone *= (1.0 - hatch);
+
+                // Stylized comic specular catch (varnish, brass, crystals).
+                float crispSpec = smoothstep(0.22, 0.36, specAccum) * _SpecSmoothness;
+                half3 specHighlight = _SpecColor.rgb * crispSpec * 0.65;
 
                 // Chiaroscuro rim accent.
                 float rim = pow(1.0 - saturate(dot(normalWS, viewDirWS)), _RimPower);
-                half3 rimGlow = _RimColor.rgb * smoothstep(0.45, 0.72, rim) * 0.22;
+                half3 rimGlow = _RimColor.rgb * smoothstep(0.42, 0.70, rim) * 0.28;
 
-                half3 tintMix = lerp(half3(1.0, 1.0, 1.0), saturate(lightTint + 0.35), 0.38);
-                half3 finalColor = albedo * toonTone * tintMix + rimGlow + _EmissionColor.rgb;
+                // Subtle micro-ink-grain variation to break flat plastic surfaces.
+                half grain = ComputeInkGrain(i.positionWS.xz + i.positionWS.yy * 0.5);
+
+                half3 tintMix = lerp(half3(1.0, 1.0, 1.0), saturate(lightTint + 0.36), 0.42);
+                half3 finalColor = albedo * (toonTone * tintMix + hemiFill + grain) + specHighlight + rimGlow + _EmissionColor.rgb;
+                finalColor = MixFog(finalColor, i.fogFactor);
                 return half4(finalColor, 1.0);
             }
             ENDHLSL
@@ -154,6 +195,7 @@ Shader "Realities/BonelliToon"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
@@ -168,6 +210,8 @@ Shader "Realities/BonelliToon"
                 float _HatchScale;
                 float4 _RimColor;
                 float _RimPower;
+                float4 _SpecColor;
+                float _SpecSmoothness;
                 float4 _EmissionColor;
             CBUFFER_END
 
@@ -180,6 +224,7 @@ Shader "Realities/BonelliToon"
             struct Varyings
             {
                 float4 positionHCS : SV_POSITION;
+                float fogFactor : TEXCOORD0;
             };
 
             Varyings vert(Attributes v)
@@ -188,6 +233,7 @@ Shader "Realities/BonelliToon"
                 if (_OutlineWidth <= 0.00001)
                 {
                     o.positionHCS = float4(0, 0, 0, 0);
+                    o.fogFactor = 0.0;
                     return o;
                 }
 
@@ -195,12 +241,14 @@ Shader "Realities/BonelliToon"
                 float3 normalWS = normalize(TransformObjectToWorldNormal(v.normalOS));
                 float3 expandedWS = posWS + normalWS * _OutlineWidth;
                 o.positionHCS = TransformWorldToHClip(expandedWS);
+                o.fogFactor = ComputeFogFactor(o.positionHCS.z);
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                return (half4)_OutlineColor;
+                half3 c = MixFog(_OutlineColor.rgb, i.fogFactor);
+                return half4(c, _OutlineColor.a);
             }
             ENDHLSL
         }

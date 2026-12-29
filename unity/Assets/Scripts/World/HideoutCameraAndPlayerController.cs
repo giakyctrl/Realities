@@ -1,5 +1,9 @@
+using Realities.Unity.Duel;
 using Realities.Unity.InputHandling;
 using UnityEngine;
+#if REALITIES_HAS_URP
+using UnityEngine.Rendering.Universal;
+#endif
 
 namespace Realities.Unity.World
 {
@@ -20,6 +24,7 @@ namespace Realities.Unity.World
         private Camera _camera;
         private CharacterController _playerBody;
         private SecretHideoutBuilder _hideout;
+        private DuelTableHud _hud;
         private HideoutCameraMode _mode = HideoutCameraMode.SeatedAtTable;
 
         private float _transitionTimer;
@@ -36,6 +41,7 @@ namespace Realities.Unity.World
         private float _shakeIntensity;
         private float _shakeTimer;
         private bool _cursorLocked;
+        private bool _modalWasOpenLastFrame;
 
         public HideoutCameraMode Mode
         {
@@ -51,6 +57,8 @@ namespace Realities.Unity.World
         {
             get { return _isTransitioning; }
         }
+
+        public bool IsLookingAtTable { get; private set; }
 
         public bool IsNearTable
         {
@@ -75,6 +83,11 @@ namespace Realities.Unity.World
             get { return _camera; }
         }
 
+        public void SetHud(DuelTableHud hud)
+        {
+            _hud = hud;
+        }
+
         public void Initialize(SecretHideoutBuilder hideout)
         {
             _hideout = hideout;
@@ -92,6 +105,14 @@ namespace Realities.Unity.World
             _camera.farClipPlane = 60f;
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color(0.04f, 0.04f, 0.07f);
+
+#if REALITIES_HAS_URP
+            var camData = _camera.GetUniversalAdditionalCameraData();
+            camData.renderPostProcessing = true;
+            camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            camData.antialiasingQuality = AntialiasingQuality.High;
+            camData.stopNaN = true;
+#endif
 
             var bodyGo = new GameObject("HideoutPlayerBody");
             bodyGo.transform.SetParent(transform, false);
@@ -176,25 +197,33 @@ namespace Realities.Unity.World
                 return;
             }
 
+            var modalOpen = _hud != null && _hud.IsModalOpen;
+            var blockEscapeThisFrame = modalOpen || _modalWasOpenLastFrame;
+            _modalWasOpenLastFrame = modalOpen;
+
             if (_mode == HideoutCameraMode.SeatedAtTable)
             {
+                IsLookingAtTable = true;
                 UpdateSeatedCamera(shakeOffset);
-                if (RealitiesInput.WasStandUpKeyPressed())
+                if (!modalOpen && RealitiesInput.WasStandUpKeyPressed())
                 {
                     StandUp();
                 }
             }
             else
             {
-                UpdateExplorationMovement(shakeOffset);
-                if (RealitiesInput.WasEscapePressed())
+                UpdateExplorationMovement(shakeOffset, modalOpen);
+                if (!blockEscapeThisFrame && RealitiesInput.WasEscapePressed())
                 {
                     SetCursorLock(!_cursorLocked);
                 }
 
                 if (
-                    RealitiesInput.WasTabPressed()
-                    || (RealitiesInput.WasSitKeyPressed() && IsNearTable)
+                    !modalOpen
+                    && (
+                        RealitiesInput.WasTabPressed()
+                        || (RealitiesInput.WasSitKeyPressed() && IsNearTable)
+                    )
                 )
                 {
                     SitDown();
@@ -226,9 +255,27 @@ namespace Realities.Unity.World
             );
         }
 
-        private void UpdateExplorationMovement(Vector3 shakeOffset)
+        private void UpdateExplorationMovement(Vector3 shakeOffset, bool modalOpen)
         {
-            if (_cursorLocked)
+            if (modalOpen)
+            {
+                if (_cursorLocked)
+                {
+                    SetCursorLock(false);
+                }
+
+                return;
+            }
+
+            var mousePos = RealitiesInput.GetMousePosition();
+            var overUi = _hud != null && _hud.IsPointerOverUi(mousePos);
+
+            if (!_cursorLocked && !overUi && RealitiesInput.WasLeftMousePressedThisFrame())
+            {
+                SetCursorLock(true);
+            }
+
+            if (_cursorLocked || RealitiesInput.IsRightMouseHeld())
             {
                 var lookDelta = RealitiesInput.GetMouseLookDelta();
                 _lookYaw += lookDelta.x * MouseSensitivity;
@@ -263,6 +310,12 @@ namespace Realities.Unity.World
                 + new Vector3(0f, StandingEyeHeight + bobY, 0f)
                 + shakeOffset;
             _camera.transform.rotation = Quaternion.Euler(_lookPitch, _lookYaw, 0f);
+
+            var toTable = _hideout.TableCenter - _camera.transform.position;
+            IsLookingAtTable =
+                IsNearTable
+                && toTable.sqrMagnitude > 0.01f
+                && Vector3.Dot(_camera.transform.forward, toTable.normalized) > 0.72f;
         }
 
         private void BeginTransition(
