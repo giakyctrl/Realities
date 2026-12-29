@@ -7,7 +7,7 @@ namespace Realities.Unity.Duel
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsurePrototypeExists()
         {
-            if (Object.FindObjectOfType<DuelSessionController>() != null)
+            if (Object.FindAnyObjectByType<DuelSessionController>() != null)
             {
                 return;
             }

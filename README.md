@@ -27,7 +27,7 @@ Il motore delle regole (`Realities.Core`) è completamente **data-driven** e pri
 La cartella `unity/` è **già collegata automaticamente** al motore `src/Realities.Core` e contiene un prototipo giocabile contro l'AI (`SimpleDuelAi`). Non devi modificare alcun file a mano:
 
 1. **Scarica/aggiorna il progetto sul tuo PC** (da GitHub Desktop premi *Pull origin*, oppure da terminale `git pull`).
-2. **Apri Unity Hub → `Add` / `Add project from disk` → seleziona la cartella `unity/`** dentro `Realities`.
+2. **Apri Unity Hub → `Add` / `Add project from disk` → seleziona la cartella `unity/`** dentro `Realities` (target attuale: **Unity 6.7 LTS `6000.7.1f1`**).
 3. **Premi Play (▶)** in Unity: il prototipo parte subito con **Fase di Pesca → Fase Principale → Fase di Attacco → Fine Turno** contro l'AI.
 
 ---

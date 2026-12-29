@@ -21,4 +21,5 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 - Pack iniziale originale `data/cards/starter_pack.json` con 4 universi e 18 carte prive di IP protette.
 
 ### Changed
+- Allineato il progetto Unity a **Unity 6.7 LTS (`6000.7.1f1`)** e sostituito `Object.FindObjectOfType` con `Object.FindAnyObjectByType` in `DuelPrototypeBootstrap`.
 - Semplificato il ciclo del turno in **4 fasi esplicite**: **Fase di Pesca (`Draw`) → Fase Principale (`Main`) → Fase di Attacco (`Battle`, opzionale) → Fine del Turno (`End`)**, con pesca attiva obbligatoria anche al Turno 1 (`FirstPlayerSkipsDraw = false`).
