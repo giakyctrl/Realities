@@ -1,15 +1,22 @@
 using System.Collections.Generic;
 using Realities.Core.Cards;
+using Realities.Core.Duel;
 using UnityEngine;
+#if UNITY_6000_5_OR_NEWER
+using Unity.Scripting.LifecycleManagement;
+#endif
 
 namespace Realities.Unity.Visuals
 {
-    public static class ComicCardArtGenerator
+#if UNITY_6000_5_OR_NEWER
+    [AutoStaticsCleanup]
+#endif
+    public static partial class ComicCardArtGenerator
     {
-        private const int Width = 320;
-        private const int Height = 448;
+        private const int Width = 512;
+        private const int Height = 716;
 
-        private static Texture2D _cardBack;
+        private static Texture2D _cardBack = null;
         private static readonly Dictionary<string, Texture2D> FrontCache =
             new Dictionary<string, Texture2D>();
 
@@ -20,45 +27,61 @@ namespace Realities.Unity.Visuals
                 return _cardBack;
             }
 
+            var loaded = BonelliMaterialFactory.LoadStreamingTexture(
+                "CardArt/card_back.png",
+                false,
+                true
+            );
+            if (loaded != null)
+            {
+                _cardBack = loaded;
+                return _cardBack;
+            }
+
             var tex = CreateTexture();
             var pixels = new Color32[Width * Height];
-            var bg = new Color(0.09f, 0.10f, 0.16f);
+            var bg = new Color(0.08f, 0.10f, 0.18f);
             var ink = new Color(0.03f, 0.03f, 0.05f);
-            var gold = new Color(0.92f, 0.72f, 0.28f);
-            var cream = new Color(0.94f, 0.90f, 0.80f);
+            var gold = new Color(0.88f, 0.70f, 0.30f);
+            var cream = new Color(0.95f, 0.91f, 0.81f);
 
             FillRect(pixels, 0, 0, Width, Height, bg);
             DrawDiagonalCrosshatch(
                 pixels,
-                14,
-                14,
-                Width - 28,
-                Height - 28,
-                new Color(0.14f, 0.16f, 0.24f),
-                16
+                22,
+                22,
+                Width - 44,
+                Height - 44,
+                new Color(0.14f, 0.17f, 0.28f),
+                20
             );
-            DrawBorder(pixels, 0, 0, Width, Height, 10, ink);
-            DrawBorder(pixels, 12, 12, Width - 24, Height - 24, 5, gold);
-            DrawBorder(pixels, 22, 22, Width - 44, Height - 44, 3, cream);
+            DrawBorder(pixels, 0, 0, Width, Height, 14, ink);
+            DrawBorder(pixels, 18, 18, Width - 36, Height - 36, 7, gold);
+            DrawBorder(pixels, 32, 32, Width - 64, Height - 64, 4, cream);
 
-            var cx = Width / 2f;
-            var cy = Height / 2f;
-            DrawFilledCircle(pixels, cx, cy, 86f, gold);
-            DrawFilledCircle(pixels, cx, cy, 78f, ink);
-            DrawFilledCircle(pixels, cx, cy, 68f, new Color(0.16f, 0.22f, 0.36f));
-            DrawDiamond(pixels, cx, cy, 56f, 76f, gold);
-            DrawDiamond(pixels, cx, cy, 38f, 52f, cream);
-            DrawDiamond(pixels, cx, cy, 18f, 26f, new Color(0.88f, 0.32f, 0.24f));
+            var cx = Width * 0.5f;
+            var cy = Height * 0.5f;
+            DrawFilledCircle(pixels, cx, cy, 130f, gold);
+            DrawFilledCircle(pixels, cx, cy, 118f, ink);
+            DrawFilledCircle(pixels, cx, cy, 102f, new Color(0.14f, 0.20f, 0.36f));
+            DrawDiamond(pixels, cx, cy, 80f, 112f, gold);
+            DrawDiamond(pixels, cx, cy, 54f, 76f, cream);
+            DrawDiamond(pixels, cx, cy, 28f, 40f, new Color(0.86f, 0.28f, 0.22f));
 
             tex.SetPixels32(pixels);
-            tex.Apply(false, false);
+            tex.Apply(true, false);
             _cardBack = tex;
             return _cardBack;
         }
 
-        public static Texture2D GetFrontTexture(CardDefinition card)
+        public static Texture2D GetFrontTexture(CardDefinition card, int requiredCrystals = -1)
         {
-            if (FrontCache.TryGetValue(card.Id, out var existing) && existing != null)
+            var cost =
+                requiredCrystals >= 0
+                    ? requiredCrystals
+                    : DuelRules.SpeedDuel.GetRequiredTributes(card);
+            var cacheKey = card.Id + "_" + cost;
+            if (FrontCache.TryGetValue(cacheKey, out var existing) && existing != null)
             {
                 return existing;
             }
@@ -67,334 +90,327 @@ namespace Realities.Unity.Visuals
             var pixels = new Color32[Width * Height];
             var paper = BonelliMaterialFactory.ComicPaperCream;
             var ink = new Color(0.05f, 0.05f, 0.07f);
+            var gold = new Color(0.88f, 0.70f, 0.30f);
             var accent = BonelliMaterialFactory.GetUniverseColor(card.UniverseId);
-            var softBg = Color.Lerp(accent, new Color(0.96f, 0.94f, 0.90f), 0.62f);
-            var darkAccent = Color.Lerp(accent, ink, 0.55f);
+            var softBg = Color.Lerp(accent, new Color(0.95f, 0.92f, 0.86f), 0.65f);
+            var darkAccent = Color.Lerp(accent, ink, 0.52f);
 
-            // Base vintage Italian comic paper frame.
+            // Outer Bonelli parchment card frame with double metallic ink trim.
             FillRect(pixels, 0, 0, Width, Height, paper);
-            DrawBorder(pixels, 0, 0, Width, Height, 9, ink);
-            DrawBorder(pixels, 10, 10, Width - 20, Height - 20, 4, accent);
-
-            // Top title header banner.
-            FillRect(pixels, 18, Height - 64, Width - 36, 46, accent);
-            DrawBorder(pixels, 18, Height - 64, Width - 36, 46, 4, ink);
-
-            // Art frame window with subtle comic halftone dots.
-            var artX = 24;
-            var artY = 148;
-            var artW = Width - 48;
-            var artH = 220;
-            FillRect(pixels, artX, artY, artW, artH, softBg);
-            DrawHalftonePattern(
+            DrawBorder(pixels, 0, 0, Width, Height, 14, ink);
+            DrawBorder(
                 pixels,
-                artX + 4,
-                artY + 4,
-                artW - 8,
-                artH - 8,
-                Color.Lerp(accent, Color.white, 0.25f),
-                18,
-                4.2f
+                14,
+                14,
+                Width - 28,
+                Height - 28,
+                6,
+                card.IsTransformForm ? new Color(0.20f, 0.86f, 0.54f) : accent
             );
+            DrawBorder(pixels, 22, 22, Width - 44, Height - 44, 3, gold);
 
-            // Procedural cute character / spell artwork centered in art window.
-            var cx = artX + artW * 0.5f;
-            var cy = artY + artH * 0.50f;
-            var seed = Mathf.Abs(card.Id.GetHashCode());
-            if (card.CardType == CardType.Spell)
+            // Top title header banner (leaves crisp space on right for Cost Crystal medallion).
+            FillRect(pixels, 28, Height - 98, Width - 56, 68, accent);
+            DrawBorder(pixels, 28, Height - 98, Width - 56, 68, 5, ink);
+            // Subtle darker shade stripe across bottom of title banner.
+            FillRect(pixels, 33, Height - 93, Width - 66, 10, darkAccent);
+
+            // Art illustration window (x: 28, y: 214, w: 456, h: 392).
+            var artX = 28;
+            var artY = 214;
+            var artW = Width - 56;
+            var artH = 392;
+            FillRect(pixels, artX, artY, artW, artH, softBg);
+
+            var artTex = BonelliMaterialFactory.LoadStreamingTexture(
+                "CardArt/" + card.Id + ".png",
+                false,
+                false
+            );
+            if (artTex != null)
             {
-                DrawSpellIllustration(pixels, cx, cy, accent, darkAccent, ink, seed);
+                BlitBilinear(artTex, pixels, artX, artY, artW, artH);
+                Object.Destroy(artTex);
             }
             else
             {
-                DrawCharacterIllustration(
+                DrawHalftonePattern(
                     pixels,
-                    cx,
-                    cy,
-                    card.UniverseId,
+                    artX + 6,
+                    artY + 6,
+                    artW - 12,
+                    artH - 12,
+                    Color.Lerp(accent, Color.white, 0.28f),
+                    24,
+                    5.5f
+                );
+                DrawFallbackCrest(
+                    pixels,
+                    artX + artW * 0.5f,
+                    artY + artH * 0.5f,
                     accent,
                     darkAccent,
-                    ink,
-                    card.Level >= 5,
-                    seed
+                    ink
                 );
             }
 
-            DrawBorder(pixels, artX, artY, artW, artH, 5, ink);
+            DrawBorder(pixels, artX, artY, artW, artH, 6, ink);
 
-            // Level stars bar above art frame for characters.
+            // Subtle corner brass pins on the illustration frame.
+            DrawFilledCircle(pixels, artX + 12, artY + 12, 5.5f, gold);
+            DrawFilledCircle(pixels, artX + artW - 12, artY + 12, 5.5f, gold);
+            DrawFilledCircle(pixels, artX + 12, artY + artH - 12, 5.5f, gold);
+            DrawFilledCircle(pixels, artX + artW - 12, artY + artH - 12, 5.5f, gold);
+
+            // Bottom parchment description panel + crisp halftone texture.
+            FillRect(pixels, 28, 28, Width - 56, 174, new Color(0.97f, 0.94f, 0.88f));
+            DrawHalftonePattern(
+                pixels,
+                34,
+                34,
+                Width - 68,
+                162,
+                new Color(0.86f, 0.80f, 0.68f),
+                22,
+                2.0f
+            );
+            DrawBorder(pixels, 28, 28, Width - 56, 174, 5, ink);
+
+            // Thin universe accent ribbon separating art from rules/stats box.
+            FillRect(pixels, 32, 188, Width - 64, 10, darkAccent);
+
             if (card.CardType == CardType.Character)
             {
-                var starCount = Mathf.Clamp(card.Level, 1, 8);
-                var startX = Width * 0.5f - (starCount - 1) * 14f;
-                for (var s = 0; s < starCount; s++)
+                // ATK (crimson) and DEF (steel blue) comic corner shields.
+                FillRect(pixels, 42, 42, 198, 56, new Color(0.76f, 0.20f, 0.16f));
+                DrawBorder(pixels, 42, 42, 198, 56, 4, ink);
+                DrawBorder(pixels, 46, 46, 190, 48, 2, new Color(0.96f, 0.72f, 0.42f));
+
+                FillRect(pixels, Width - 240, 42, 198, 56, new Color(0.16f, 0.34f, 0.60f));
+                DrawBorder(pixels, Width - 240, 42, 198, 56, 4, ink);
+                DrawBorder(pixels, Width - 236, 46, 190, 48, 2, new Color(0.68f, 0.84f, 0.98f));
+
+                // Small prismatic ring indicator pill on characters with transform options.
+                if (card.TransformOptionIds.Count > 0)
                 {
-                    var sx = startX + s * 28f;
-                    var starColor =
-                        card.Level >= 5
-                            ? new Color(1.0f, 0.58f, 0.14f)
-                            : new Color(0.98f, 0.80f, 0.18f);
-                    DrawFilledCircle(pixels, sx, artY + artH + 14f, 9f, ink);
-                    DrawFilledCircle(pixels, sx, artY + artH + 14f, 6.5f, starColor);
+                    FillRect(
+                        pixels,
+                        Width * 0.5f - 78,
+                        128,
+                        156,
+                        36,
+                        new Color(0.08f, 0.36f, 0.24f)
+                    );
+                    DrawBorder(pixels, Width * 0.5f - 78, 128, 156, 36, 3, ink);
+                    DrawBorder(
+                        pixels,
+                        Width * 0.5f - 75,
+                        131,
+                        150,
+                        30,
+                        2,
+                        new Color(0.32f, 0.95f, 0.58f)
+                    );
                 }
-            }
-
-            // Bottom parchment description box.
-            FillRect(pixels, 20, 22, Width - 40, 114, new Color(0.98f, 0.96f, 0.91f));
-            DrawBorder(pixels, 20, 22, Width - 40, 114, 4, ink);
-
-            if (card.CardType == CardType.Character)
-            {
-                // ATK (crimson) and DEF (steel blue) comic corner badges.
-                FillRect(pixels, 28, 28, 122, 34, new Color(0.84f, 0.24f, 0.18f));
-                DrawBorder(pixels, 28, 28, 122, 34, 3, ink);
-                FillRect(pixels, Width - 150, 28, 122, 34, new Color(0.20f, 0.38f, 0.68f));
-                DrawBorder(pixels, Width - 150, 28, 122, 34, 3, ink);
             }
             else
             {
-                FillRect(pixels, 54, 28, Width - 108, 30, darkAccent);
-                DrawBorder(pixels, 54, 28, Width - 108, 30, 3, ink);
+                FillRect(pixels, 88, 44, Width - 176, 50, darkAccent);
+                DrawBorder(pixels, 88, 44, Width - 176, 50, 4, ink);
+                DrawBorder(pixels, 92, 48, Width - 168, 42, 2, gold);
             }
 
+            // Inscryption-inspired Cost Medallion in TOP-RIGHT corner (Cristalli di Realtà — NOT blood!).
+            DrawCostMedallion(pixels, card, cost, ink, gold);
+
             tex.SetPixels32(pixels);
-            tex.Apply(false, false);
-            FrontCache[card.Id] = tex;
+            tex.Apply(true, false);
+            FrontCache[cacheKey] = tex;
             return tex;
         }
 
-        private static void DrawCharacterIllustration(
+        private static void DrawCostMedallion(
             Color32[] pixels,
-            float cx,
-            float cy,
-            string universeId,
-            Color accent,
-            Color darkAccent,
+            CardDefinition card,
+            int cost,
             Color ink,
-            bool isBoss,
-            int seed
+            Color gold
         )
         {
-            var skinWarm = new Color(0.98f, 0.88f, 0.78f);
-            var highlight = new Color(1.0f, 0.99f, 0.95f);
-            var blush = new Color(0.96f, 0.56f, 0.56f);
-            var scale = isBoss ? 1.12f : 1.0f;
-
-            // Sunburst ring behind boss cards.
-            if (isBoss)
+            var medY = Height - 64f;
+            if (card.CardType != CardType.Character)
             {
-                DrawFilledCircle(pixels, cx, cy, 86f, new Color(1.0f, 0.88f, 0.38f));
-                DrawFilledCircle(pixels, cx, cy, 74f, Color.Lerp(accent, Color.white, 0.45f));
+                var cx = Width - 64f;
+                DrawFilledCircle(pixels, cx, medY, 34f, ink);
+                DrawFilledCircle(pixels, cx, medY, 29f, new Color(0.28f, 0.14f, 0.42f));
+                DrawDiamond(pixels, cx, medY, 15f, 22f, new Color(0.86f, 0.58f, 1.0f));
+                DrawDiamond(pixels, cx, medY, 8f, 12f, Color.white);
+                return;
             }
 
-            // Cute shoulder/torso capsule.
-            DrawFilledCircle(pixels, cx, cy - 52f * scale, 52f * scale, ink);
-            DrawFilledCircle(pixels, cx, cy - 52f * scale, 46f * scale, darkAccent);
-            DrawDiamond(pixels, cx, cy - 42f * scale, 18f * scale, 22f * scale, accent);
+            if (card.IsTransformForm)
+            {
+                var cx = Width - 64f;
+                DrawFilledCircle(pixels, cx, medY, 35f, ink);
+                DrawFilledCircle(pixels, cx, medY, 30f, new Color(0.06f, 0.34f, 0.22f));
+                DrawFilledCircle(pixels, cx, medY, 22f, new Color(0.32f, 0.96f, 0.58f));
+                DrawFilledCircle(pixels, cx, medY, 14f, new Color(0.06f, 0.34f, 0.22f));
+                DrawDiamond(pixels, cx, medY, 8f, 11f, new Color(1.0f, 0.96f, 0.72f));
+                return;
+            }
 
-            // Universe-specific headgear / ears / crown.
-            if (universeId == "vanguard_prime")
+            if (cost <= 0)
             {
-                // Sleek cosmic visor helmet + star crest.
-                DrawFilledCircle(pixels, cx, cy + 12f * scale, 56f * scale, ink);
-                DrawFilledCircle(pixels, cx, cy + 12f * scale, 50f * scale, accent);
-                DrawFilledCircle(pixels, cx, cy + 6f * scale, 38f * scale, skinWarm);
-                FillRect(
-                    pixels,
-                    (int)(cx - 42f * scale),
-                    (int)(cy + 8f * scale),
-                    (int)(84f * scale),
-                    (int)(18f * scale),
-                    new Color(0.14f, 0.86f, 0.98f)
-                );
-                DrawBorder(
-                    pixels,
-                    (int)(cx - 42f * scale),
-                    (int)(cy + 8f * scale),
-                    (int)(84f * scale),
-                    (int)(18f * scale),
-                    3,
-                    ink
-                );
-                DrawDiamond(
-                    pixels,
-                    cx,
-                    cy + 56f * scale,
-                    12f * scale,
-                    20f * scale,
-                    new Color(1f, 0.85f, 0.25f)
-                );
+                // Hollow silver crystal outline -> Base card (0 Cristalli required).
+                var cx = Width - 64f;
+                DrawFilledCircle(pixels, cx, medY, 30f, ink);
+                DrawFilledCircle(pixels, cx, medY, 25f, new Color(0.18f, 0.20f, 0.24f));
+                DrawDiamond(pixels, cx, medY, 13f, 19f, new Color(0.76f, 0.80f, 0.86f));
+                DrawDiamond(pixels, cx, medY, 8f, 13f, new Color(0.18f, 0.20f, 0.24f));
             }
-            else if (universeId == "noir_citadel")
+            else if (cost == 1)
             {
-                // Cute detective fedora silhouette + glowing moon.
-                DrawFilledCircle(pixels, cx + 68f, cy + 62f, 26f, new Color(0.98f, 0.92f, 0.65f));
-                DrawFilledCircle(pixels, cx, cy + 10f * scale, 48f * scale, ink);
-                DrawFilledCircle(pixels, cx, cy + 10f * scale, 42f * scale, skinWarm);
-                FillRect(
-                    pixels,
-                    (int)(cx - 64f * scale),
-                    (int)(cy + 34f * scale),
-                    (int)(128f * scale),
-                    (int)(14f * scale),
-                    ink
-                );
-                FillRect(
-                    pixels,
-                    (int)(cx - 38f * scale),
-                    (int)(cy + 46f * scale),
-                    (int)(76f * scale),
-                    (int)(30f * scale),
-                    darkAccent
-                );
-                DrawBorder(
-                    pixels,
-                    (int)(cx - 38f * scale),
-                    (int)(cy + 46f * scale),
-                    (int)(76f * scale),
-                    (int)(30f * scale),
-                    3,
-                    ink
-                );
-                DrawCuteEyes(pixels, cx, cy + 10f * scale, 16f * scale, ink, highlight, blush);
-            }
-            else if (universeId == "toon_rift")
-            {
-                // Expressive bouncy toon head with twin tufts!
-                var earOffset = 38f * scale;
-                DrawFilledCircle(pixels, cx - earOffset, cy + 54f * scale, 22f * scale, ink);
-                DrawFilledCircle(pixels, cx - earOffset, cy + 54f * scale, 16f * scale, accent);
-                DrawFilledCircle(pixels, cx + earOffset, cy + 54f * scale, 22f * scale, ink);
-                DrawFilledCircle(pixels, cx + earOffset, cy + 54f * scale, 16f * scale, accent);
-                DrawFilledCircle(pixels, cx, cy + 12f * scale, 52f * scale, ink);
-                DrawFilledCircle(pixels, cx, cy + 12f * scale, 46f * scale, highlight);
-                DrawCuteEyes(pixels, cx, cy + 16f * scale, 17f * scale, ink, highlight, blush);
-                // Cheerful comic grin.
-                DrawFilledCircle(pixels, cx, cy - 8f * scale, 16f * scale, ink);
-                DrawFilledCircle(pixels, cx, cy - 4f * scale, 16f * scale, highlight);
+                // Single glowing emerald-gold Reality Crystal (offer 1 ally).
+                var cx = Width - 64f;
+                DrawFilledCircle(pixels, cx, medY, 34f, ink);
+                DrawFilledCircle(pixels, cx, medY, 29f, new Color(0.10f, 0.14f, 0.20f));
+                DrawDiamond(pixels, cx, medY, 16f, 24f, gold);
+                DrawDiamond(pixels, cx, medY, 11f, 18f, new Color(0.28f, 0.94f, 0.62f));
+                DrawDiamond(pixels, cx - 2f, medY + 5f, 4f, 7f, Color.white);
             }
             else
             {
-                // Abyssal Forge cute horned golem / titan.
-                var hornColor = new Color(1.0f, 0.72f, 0.24f);
-                DrawDiamond(
-                    pixels,
-                    cx - 38f * scale,
-                    cy + 56f * scale,
-                    14f * scale,
-                    26f * scale,
-                    hornColor
-                );
-                DrawDiamond(
-                    pixels,
-                    cx + 38f * scale,
-                    cy + 56f * scale,
-                    14f * scale,
-                    26f * scale,
-                    hornColor
-                );
-                DrawFilledCircle(pixels, cx, cy + 12f * scale, 54f * scale, ink);
-                DrawFilledCircle(
-                    pixels,
-                    cx,
-                    cy + 12f * scale,
-                    48f * scale,
-                    new Color(0.26f, 0.19f, 0.22f)
-                );
-                var eyeGlow =
-                    seed % 2 == 0 ? new Color(1.0f, 0.56f, 0.14f) : new Color(1.0f, 0.30f, 0.24f);
-                DrawFilledCircle(pixels, cx - 18f * scale, cy + 16f * scale, 10f * scale, eyeGlow);
-                DrawFilledCircle(pixels, cx + 18f * scale, cy + 16f * scale, 10f * scale, eyeGlow);
-                DrawFilledCircle(
-                    pixels,
-                    cx - 15f * scale,
-                    cy + 19f * scale,
-                    3.5f * scale,
-                    highlight
-                );
-                DrawFilledCircle(
-                    pixels,
-                    cx + 21f * scale,
-                    cy + 19f * scale,
-                    3.5f * scale,
-                    highlight
-                );
+                // Two glowing crimson-gold Reality Crystals (offer 2 allies).
+                var pillX = Width - 122;
+                var pillY = Height - 98;
+                FillRect(pixels, pillX, pillY, 96, 68, ink);
+                FillRect(pixels, pillX + 4, pillY + 4, 88, 60, new Color(0.16f, 0.10f, 0.12f));
+                DrawBorder(pixels, pillX + 4, pillY + 4, 88, 60, 2, gold);
+
+                float[] offsets = { -19f, 19f };
+                for (var i = 0; i < offsets.Length; i++)
+                {
+                    var cx = Width - 74f + offsets[i];
+                    DrawDiamond(pixels, cx, medY, 15f, 23f, gold);
+                    DrawDiamond(pixels, cx, medY, 10f, 17f, new Color(0.96f, 0.30f, 0.24f));
+                    DrawDiamond(pixels, cx - 2f, medY + 5f, 3.5f, 6f, Color.white);
+                }
             }
         }
 
-        private static void DrawSpellIllustration(
+        private static void BlitBilinear(
+            Texture2D src,
+            Color32[] dst,
+            int dstX,
+            int dstY,
+            int dstW,
+            int dstH
+        )
+        {
+            var sw = src.width;
+            var sh = src.height;
+            var srcPixels = src.GetPixels32();
+
+            for (var y = 0; y < dstH; y++)
+            {
+                var v = (y / (float)Mathf.Max(1, dstH - 1)) * (sh - 1);
+                var y0 = Mathf.FloorToInt(v);
+                var y1 = Mathf.Min(sh - 1, y0 + 1);
+                var fy = v - y0;
+
+                for (var x = 0; x < dstW; x++)
+                {
+                    var u = (x / (float)Mathf.Max(1, dstW - 1)) * (sw - 1);
+                    var x0 = Mathf.FloorToInt(u);
+                    var x1 = Mathf.Min(sw - 1, x0 + 1);
+                    var fx = u - x0;
+
+                    var c00 = srcPixels[y0 * sw + x0];
+                    var c10 = srcPixels[y0 * sw + x1];
+                    var c01 = srcPixels[y1 * sw + x0];
+                    var c11 = srcPixels[y1 * sw + x1];
+
+                    var r = Mathf.Lerp(
+                        Mathf.Lerp(c00.r, c10.r, fx),
+                        Mathf.Lerp(c01.r, c11.r, fx),
+                        fy
+                    );
+                    var g = Mathf.Lerp(
+                        Mathf.Lerp(c00.g, c10.g, fx),
+                        Mathf.Lerp(c01.g, c11.g, fx),
+                        fy
+                    );
+                    var b = Mathf.Lerp(
+                        Mathf.Lerp(c00.b, c10.b, fx),
+                        Mathf.Lerp(c01.b, c11.b, fx),
+                        fy
+                    );
+
+                    dst[(dstY + y) * Width + (dstX + x)] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(r), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(g), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(b), 0, 255),
+                        255
+                    );
+                }
+            }
+        }
+
+        private static void DrawFallbackCrest(
             Color32[] pixels,
             float cx,
             float cy,
             Color accent,
             Color darkAccent,
-            Color ink,
-            int seed
+            Color ink
         )
         {
-            var glow = Color.Lerp(accent, Color.white, 0.55f);
-            DrawFilledCircle(pixels, cx, cy, 78f, darkAccent);
-            DrawFilledCircle(pixels, cx, cy, 70f, glow);
-            DrawDiamond(pixels, cx, cy, 62f, 62f, ink);
-            DrawDiamond(pixels, cx, cy, 54f, 54f, accent);
-            DrawFilledCircle(pixels, cx, cy, 30f, ink);
-            DrawFilledCircle(pixels, cx, cy, 24f, new Color(1f, 0.96f, 0.78f));
-
-            var sparkOffset = 52f + (seed % 3) * 8f;
-            DrawDiamond(pixels, cx - sparkOffset, cy + 40f, 10f, 16f, Color.white);
-            DrawDiamond(pixels, cx + sparkOffset, cy - 36f, 10f, 16f, Color.white);
-        }
-
-        private static void DrawCuteEyes(
-            Color32[] pixels,
-            float cx,
-            float cy,
-            float spacing,
-            Color ink,
-            Color highlight,
-            Color blush
-        )
-        {
-            DrawFilledCircle(pixels, cx - spacing, cy, 9f, ink);
-            DrawFilledCircle(pixels, cx + spacing, cy, 9f, ink);
-            DrawFilledCircle(pixels, cx - spacing + 2.5f, cy + 3f, 3f, highlight);
-            DrawFilledCircle(pixels, cx + spacing + 2.5f, cy + 3f, 3f, highlight);
-            DrawFilledCircle(pixels, cx - spacing - 6f, cy - 11f, 5.5f, blush);
-            DrawFilledCircle(pixels, cx + spacing + 6f, cy - 11f, 5.5f, blush);
+            DrawFilledCircle(pixels, cx, cy, 118f, ink);
+            DrawFilledCircle(pixels, cx, cy, 108f, darkAccent);
+            DrawDiamond(pixels, cx, cy, 74f, 96f, accent);
+            DrawDiamond(pixels, cx, cy, 42f, 56f, Color.white);
         }
 
         private static Texture2D CreateTexture()
         {
-            var tex = new Texture2D(Width, Height, TextureFormat.RGBA32, false);
-            tex.filterMode = FilterMode.Bilinear;
+            var tex = new Texture2D(Width, Height, TextureFormat.RGBA32, true);
+            tex.filterMode = FilterMode.Trilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
+            tex.anisoLevel = 4;
             return tex;
         }
 
-        private static void FillRect(Color32[] pixels, int x, int y, int w, int h, Color color)
+        private static void FillRect(
+            Color32[] pixels,
+            float x,
+            float y,
+            float w,
+            float h,
+            Color color
+        )
         {
-            Color32 c = color;
-            var x0 = Mathf.Max(0, x);
-            var y0 = Mathf.Max(0, y);
-            var x1 = Mathf.Min(Width, x + w);
-            var y1 = Mathf.Min(Height, y + h);
-            for (var py = y0; py < y1; py++)
+            var c32 = (Color32)color;
+            var xMin = Mathf.Max(0, Mathf.FloorToInt(x));
+            var xMax = Mathf.Min(Width, Mathf.CeilToInt(x + w));
+            var yMin = Mathf.Max(0, Mathf.FloorToInt(y));
+            var yMax = Mathf.Min(Height, Mathf.CeilToInt(y + h));
+            for (var py = yMin; py < yMax; py++)
             {
                 var row = py * Width;
-                for (var px = x0; px < x1; px++)
+                for (var px = xMin; px < xMax; px++)
                 {
-                    pixels[row + px] = c;
+                    pixels[row + px] = c32;
                 }
             }
         }
 
         private static void DrawBorder(
             Color32[] pixels,
-            int x,
-            int y,
-            int w,
-            int h,
-            int thickness,
+            float x,
+            float y,
+            float w,
+            float h,
+            float thickness,
             Color color
         )
         {
@@ -412,22 +428,22 @@ namespace Realities.Unity.Visuals
             Color color
         )
         {
-            Color32 c = color;
-            var rSq = radius * radius;
-            var x0 = Mathf.Max(0, Mathf.FloorToInt(cx - radius));
-            var x1 = Mathf.Min(Width - 1, Mathf.CeilToInt(cx + radius));
-            var y0 = Mathf.Max(0, Mathf.FloorToInt(cy - radius));
-            var y1 = Mathf.Min(Height - 1, Mathf.CeilToInt(cy + radius));
-            for (var py = y0; py <= y1; py++)
+            var c32 = (Color32)color;
+            var r2 = radius * radius;
+            var xMin = Mathf.Max(0, Mathf.FloorToInt(cx - radius));
+            var xMax = Mathf.Min(Width - 1, Mathf.CeilToInt(cx + radius));
+            var yMin = Mathf.Max(0, Mathf.FloorToInt(cy - radius));
+            var yMax = Mathf.Min(Height - 1, Mathf.CeilToInt(cy + radius));
+            for (var py = yMin; py <= yMax; py++)
             {
                 var dy = py - cy;
                 var row = py * Width;
-                for (var px = x0; px <= x1; px++)
+                for (var px = xMin; px <= xMax; px++)
                 {
                     var dx = px - cx;
-                    if (dx * dx + dy * dy <= rSq)
+                    if (dx * dx + dy * dy <= r2)
                     {
-                        pixels[row + px] = c;
+                        pixels[row + px] = c32;
                     }
                 }
             }
@@ -442,21 +458,21 @@ namespace Realities.Unity.Visuals
             Color color
         )
         {
-            Color32 c = color;
-            var x0 = Mathf.Max(0, Mathf.FloorToInt(cx - halfW));
-            var x1 = Mathf.Min(Width - 1, Mathf.CeilToInt(cx + halfW));
-            var y0 = Mathf.Max(0, Mathf.FloorToInt(cy - halfH));
-            var y1 = Mathf.Min(Height - 1, Mathf.CeilToInt(cy + halfH));
-            for (var py = y0; py <= y1; py++)
+            var c32 = (Color32)color;
+            var xMin = Mathf.Max(0, Mathf.FloorToInt(cx - halfW));
+            var xMax = Mathf.Min(Width - 1, Mathf.CeilToInt(cx + halfW));
+            var yMin = Mathf.Max(0, Mathf.FloorToInt(cy - halfH));
+            var yMax = Mathf.Min(Height - 1, Mathf.CeilToInt(cy + halfH));
+            for (var py = yMin; py <= yMax; py++)
             {
-                var ny = Mathf.Abs(py - cy) / Mathf.Max(1f, halfH);
+                var ny = Mathf.Abs(py - cy) / Mathf.Max(0.001f, halfH);
                 var row = py * Width;
-                for (var px = x0; px <= x1; px++)
+                for (var px = xMin; px <= xMax; px++)
                 {
-                    var nx = Mathf.Abs(px - cx) / Mathf.Max(1f, halfW);
+                    var nx = Mathf.Abs(px - cx) / Mathf.Max(0.001f, halfW);
                     if (nx + ny <= 1f)
                     {
-                        pixels[row + px] = c;
+                        pixels[row + px] = c32;
                     }
                 }
             }
@@ -473,10 +489,10 @@ namespace Realities.Unity.Visuals
             float radius
         )
         {
-            for (var py = y + spacing / 2; py < y + h; py += spacing)
+            for (var py = y; py < y + h; py += spacing)
             {
                 var offset = ((py / spacing) % 2 == 0) ? 0 : spacing / 2;
-                for (var px = x + offset + spacing / 2; px < x + w; px += spacing)
+                for (var px = x + offset; px < x + w; px += spacing)
                 {
                     DrawFilledCircle(pixels, px, py, radius, dotColor);
                 }
@@ -489,19 +505,19 @@ namespace Realities.Unity.Visuals
             int y,
             int w,
             int h,
-            Color lineColor,
-            int spacing
+            Color color,
+            int step
         )
         {
-            Color32 c = lineColor;
+            var c32 = (Color32)color;
             for (var py = y; py < y + h; py++)
             {
                 var row = py * Width;
                 for (var px = x; px < x + w; px++)
                 {
-                    if ((px + py) % spacing < 2 || Mathf.Abs(px - py) % spacing < 1)
+                    if ((px + py) % step == 0 || Mathf.Abs(px - py) % (step * 2) == 0)
                     {
-                        pixels[row + px] = c;
+                        pixels[row + px] = c32;
                     }
                 }
             }

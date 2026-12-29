@@ -143,6 +143,7 @@ namespace Realities.Core.Duel
             {
                 ActiveCharacter.HasAttackedThisTurn = false;
                 ActiveCharacter.HasChangedPositionThisTurn = false;
+                ActiveCharacter.HasTransformedThisTurn = false;
             }
 
             for (var i = 0; i < _benchZones.Length; i++)
@@ -152,6 +153,7 @@ namespace Realities.Core.Duel
                 {
                     character.HasAttackedThisTurn = false;
                     character.HasChangedPositionThisTurn = false;
+                    character.HasTransformedThisTurn = false;
                 }
             }
         }

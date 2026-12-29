@@ -7,8 +7,8 @@ Shader "Realities/BonelliToon"
         _MidColor ("Midtone Color", Color) = (0.62, 0.59, 0.62, 1)
         _ShadowColor ("Shadow Color", Color) = (0.16, 0.16, 0.22, 1)
         _OutlineColor ("Ink Outline Color", Color) = (0.04, 0.04, 0.06, 1)
-        _OutlineWidth ("Ink Outline Width", Range(0, 0.05)) = 0.006
-        _HatchStrength ("Crosshatch Strength", Range(0, 1)) = 0.28
+        _OutlineWidth ("Ink Outline Width", Range(0, 0.05)) = 0.004
+        _HatchStrength ("Crosshatch Strength", Range(0, 1)) = 0.18
         _HatchScale ("Crosshatch Scale", Range(1, 30)) = 9.0
         _RimColor ("Rim Color", Color) = (0.95, 0.88, 0.72, 1)
         _RimPower ("Rim Power", Range(1, 8)) = 3.5
@@ -89,9 +89,9 @@ Shader "Realities/BonelliToon"
             half ComputeCrosshatch(float2 screenPos, float intensity)
             {
                 float2 p = screenPos * _HatchScale;
-                float lineA = step(0.84, frac(p.x * 0.7 + p.y * 0.7));
-                float lineB = step(0.87, frac(p.x * 0.7 - p.y * 0.7));
-                float hatch = saturate(lineA * 0.65 + lineB * step(0.45, intensity));
+                float lineA = step(0.86, frac(p.x * 0.7 + p.y * 0.7));
+                float lineB = step(0.89, frac(p.x * 0.7 - p.y * 0.7));
+                float hatch = saturate(lineA * 0.55 + lineB * step(0.48, intensity));
                 return hatch * _HatchStrength * intensity;
             }
 
@@ -121,8 +121,8 @@ Shader "Realities/BonelliToon"
                 #endif
 
                 float band = saturate(lightEnergy * 0.85 + 0.18);
-                float midStep = smoothstep(0.28, 0.34, band);
-                float litStep = smoothstep(0.58, 0.64, band);
+                float midStep = smoothstep(0.24, 0.35, band);
+                float litStep = smoothstep(0.54, 0.66, band);
 
                 half3 toonTone = lerp(_ShadowColor.rgb, _MidColor.rgb, midStep);
                 toonTone = lerp(toonTone, half3(1.0, 0.97, 0.92), litStep);
@@ -191,8 +191,10 @@ Shader "Realities/BonelliToon"
                     return o;
                 }
 
-                float3 expanded = v.positionOS.xyz + normalize(v.normalOS) * _OutlineWidth;
-                o.positionHCS = TransformObjectToHClip(expanded);
+                float3 posWS = TransformObjectToWorld(v.positionOS.xyz);
+                float3 normalWS = normalize(TransformObjectToWorldNormal(v.normalOS));
+                float3 expandedWS = posWS + normalWS * _OutlineWidth;
+                o.positionHCS = TransformWorldToHClip(expandedWS);
                 return o;
             }
 

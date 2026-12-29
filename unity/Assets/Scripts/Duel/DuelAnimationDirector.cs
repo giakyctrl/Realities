@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using Realities.Unity.Visuals;
@@ -47,6 +48,25 @@ namespace Realities.Unity.Duel
         public void PlayTerrainMorphEffect(Vector3 tilePos, Color biomeColor)
         {
             StartCoroutine(TerrainMorphRoutine(tilePos, biomeColor));
+        }
+
+        public void PlayTransformAnimation(
+            Card3DView card,
+            Color energyColor,
+            Action onMidpointSwap
+        )
+        {
+            if (card == null)
+            {
+                if (onMidpointSwap != null)
+                {
+                    onMidpointSwap.Invoke();
+                }
+
+                return;
+            }
+
+            StartCoroutine(TransformRoutine(card, energyColor, onMidpointSwap));
         }
 
         public void PlayAttackSequence(
@@ -102,27 +122,27 @@ namespace Realities.Unity.Duel
         )
         {
             var rings = new List<GameObject>();
-            var orbs = new List<GameObject>();
+            var crystals = new List<GameObject>();
             var beamMat = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(1.0f, 0.72f, 0.18f),
+                new Color(1.0f, 0.78f, 0.24f),
                 2.2f
             );
-            var orbMat = BonelliMaterialFactory.CreateEmissiveMaterial(universeColor, 2.4f);
+            var crystalMat = BonelliMaterialFactory.CreateEmissiveMaterial(universeColor, 2.4f);
+            var crystalMesh = ProceduralMeshBuilder.GetCrystalMesh(0.042f, 0.115f);
 
             for (var i = 0; i < tributePositions.Count; i++)
             {
-                var ring = SpawnRing("TributeRing", tributePositions[i], 0.10f, beamMat);
+                var ring = SpawnRing("CrystalChannelRing", tributePositions[i], 0.12f, beamMat);
                 rings.Add(ring);
-                var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                orb.name = "TributeOrb";
-                orb.transform.position = tributePositions[i] + Vector3.up * 0.08f;
-                orb.transform.localScale = Vector3.one * 0.09f;
-                orb.GetComponent<Renderer>().material = orbMat;
-                Object.Destroy(orb.GetComponent<Collider>());
-                orbs.Add(orb);
+
+                var crystal = new GameObject("RealityCrystalOrb");
+                crystal.transform.position = tributePositions[i] + Vector3.up * 0.10f;
+                crystal.AddComponent<MeshFilter>().sharedMesh = crystalMesh;
+                crystal.AddComponent<MeshRenderer>().material = crystalMat;
+                crystals.Add(crystal);
             }
 
-            var duration = 0.50f;
+            var duration = 0.54f;
             var elapsed = 0f;
             while (elapsed < duration)
             {
@@ -138,13 +158,14 @@ namespace Realities.Unity.Duel
                         rings[i].transform.localScale = new Vector3(s, 0.015f, s);
                     }
 
-                    if (orbs[i] != null)
+                    if (crystals[i] != null)
                     {
-                        var start = tributePositions[i] + Vector3.up * 0.10f;
-                        var dest = targetPos + Vector3.up * 0.25f;
+                        var start = tributePositions[i] + Vector3.up * 0.12f;
+                        var dest = targetPos + Vector3.up * 0.26f;
                         var pos = Vector3.Lerp(start, dest, t * t);
-                        pos.y += Mathf.Sin(t * Mathf.PI) * 0.22f;
-                        orbs[i].transform.position = pos;
+                        pos.y += Mathf.Sin(t * Mathf.PI) * 0.24f;
+                        crystals[i].transform.position = pos;
+                        crystals[i].transform.Rotate(0f, Time.deltaTime * 420f, 0f, Space.Self);
                     }
                 }
 
@@ -156,12 +177,109 @@ namespace Realities.Unity.Duel
                 Object.Destroy(rings[i]);
             }
 
-            for (var i = 0; i < orbs.Count; i++)
+            for (var i = 0; i < crystals.Count; i++)
             {
-                Object.Destroy(orbs[i]);
+                Object.Destroy(crystals[i]);
             }
 
             StartCoroutine(SummonSlamRoutine(targetPos, universeColor, true));
+        }
+
+        private IEnumerator TransformRoutine(
+            Card3DView card,
+            Color energyColor,
+            Action onMidpointSwap
+        )
+        {
+            card.SetAnimationLock(true);
+            var originPos = card.transform.position;
+            var originRot = card.transform.rotation;
+
+            var ringMat = BonelliMaterialFactory.CreateEmissiveMaterial(energyColor, 2.5f);
+            var ring = SpawnRing("TransformRing", originPos + Vector3.up * 0.05f, 0.18f, ringMat);
+            var crystalMesh = ProceduralMeshBuilder.GetCrystalMesh(0.025f, 0.08f);
+            var shards = new List<GameObject>();
+            for (var i = 0; i < 4; i++)
+            {
+                var shard = new GameObject("TransformShard_" + i);
+                shard.AddComponent<MeshFilter>().sharedMesh = crystalMesh;
+                shard.AddComponent<MeshRenderer>().material = ringMat;
+                shards.Add(shard);
+            }
+
+            if (_cameraController != null)
+            {
+                _cameraController.TriggerCameraShake(0.035f, 0.22f);
+            }
+
+            var duration = 0.56f;
+            var elapsed = 0f;
+            var swapped = false;
+
+            while (elapsed < duration && card != null)
+            {
+                elapsed += Time.deltaTime;
+                var t = Mathf.Clamp01(elapsed / duration);
+                var lift = Mathf.Sin(t * Mathf.PI) * 0.22f;
+                card.transform.position = originPos + Vector3.up * lift;
+                card.transform.rotation = originRot * Quaternion.Euler(0f, t * 360f, 0f);
+
+                if (!swapped && t >= 0.5f)
+                {
+                    swapped = true;
+                    if (onMidpointSwap != null)
+                    {
+                        onMidpointSwap.Invoke();
+                    }
+                }
+
+                if (ring != null)
+                {
+                    var rs = Mathf.Lerp(0.18f, 0.58f, t);
+                    ring.transform.position = originPos + Vector3.up * (0.04f + t * 0.34f);
+                    ring.transform.localScale = new Vector3(rs, 0.014f, rs);
+                }
+
+                for (var i = 0; i < shards.Count; i++)
+                {
+                    if (shards[i] != null)
+                    {
+                        var ang = t * Mathf.PI * 3.5f + i * (Mathf.PI * 0.5f);
+                        var rad = Mathf.Lerp(0.10f, 0.24f, Mathf.Sin(t * Mathf.PI));
+                        shards[i].transform.position =
+                            originPos
+                            + new Vector3(Mathf.Cos(ang) * rad, lift + 0.06f, Mathf.Sin(ang) * rad);
+                        shards[i].transform.Rotate(0f, Time.deltaTime * 360f, 0f, Space.Self);
+                    }
+                }
+
+                yield return null;
+            }
+
+            if (!swapped && onMidpointSwap != null)
+            {
+                onMidpointSwap.Invoke();
+            }
+
+            if (card != null)
+            {
+                card.transform.position = originPos;
+                card.transform.rotation = originRot;
+                card.SetAnimationLock(false);
+            }
+
+            if (ring != null)
+            {
+                Object.Destroy(ring);
+            }
+
+            for (var i = 0; i < shards.Count; i++)
+            {
+                if (shards[i] != null)
+                {
+                    Object.Destroy(shards[i]);
+                }
+            }
         }
 
         private IEnumerator SummonSlamRoutine(Vector3 tilePos, Color color, bool isBoss)
@@ -253,28 +371,24 @@ namespace Realities.Unity.Duel
             var origin = attacker.transform.position;
             attacker.SetAnimationLock(true);
 
-            // Rear back for anticipation.
             var windupPos = origin + Vector3.up * 0.14f - (targetPos - origin).normalized * 0.08f;
             yield return LerpPosition(attacker.transform, origin, windupPos, 0.12f);
 
-            // Dynamic lunge across the table.
             var hitPoint =
                 Vector3.Lerp(origin, targetPos, isDirect ? 0.72f : 0.85f) + Vector3.up * 0.10f;
             yield return LerpPosition(attacker.transform, windupPos, hitPoint, 0.13f);
 
-            // Comic starburst impact & camera shake!
             var impactColor = isDirect
                 ? new Color(1.0f, 0.32f, 0.18f)
                 : new Color(1.0f, 0.88f, 0.24f);
-            var burst = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            burst.name = "ImpactBurst";
+            var burst = new GameObject("ImpactCrystalBurst");
             burst.transform.position = hitPoint;
-            burst.transform.localScale = Vector3.one * 0.24f;
-            burst.GetComponent<Renderer>().material = BonelliMaterialFactory.CreateEmissiveMaterial(
-                impactColor,
-                2.6f
+            burst.AddComponent<MeshFilter>().sharedMesh = ProceduralMeshBuilder.GetCrystalMesh(
+                0.13f,
+                0.24f
             );
-            Object.Destroy(burst.GetComponent<Collider>());
+            burst.AddComponent<MeshRenderer>().material =
+                BonelliMaterialFactory.CreateEmissiveMaterial(impactColor, 2.6f);
 
             if (_cameraController != null)
             {

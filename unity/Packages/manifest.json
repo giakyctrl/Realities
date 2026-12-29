@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "com.giakyctrl.realities.core": "file:../../src/Realities.Core",
+    "com.unity.inputsystem": "6.7.0",
     "com.unity.nuget.newtonsoft-json": "3.2.1",
     "com.unity.render-pipelines.universal": "17.7.0",
     "com.unity.modules.animation": "1.0.0",

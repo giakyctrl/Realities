@@ -70,5 +70,8 @@ namespace Realities.Core.Duel
         ActiveSlotOccupied = 22,
         ActiveSlotEmpty = 23,
         SwitchLimitReached = 24,
+        CannotTransform = 25,
+        AlreadyTransformedThisTurn = 26,
+        InvalidTransformTarget = 27,
     }
 }

@@ -8,12 +8,26 @@ namespace Realities.Core.Duel
         public CardInstance(int instanceId, CardDefinition definition, PlayerId owner)
         {
             InstanceId = instanceId;
-            Definition = definition ?? throw new ArgumentNullException(nameof(definition));
+            BaseDefinition = definition ?? throw new ArgumentNullException(nameof(definition));
+            Definition = BaseDefinition;
             Owner = owner;
         }
 
         public int InstanceId { get; }
-        public CardDefinition Definition { get; }
+        public CardDefinition BaseDefinition { get; }
+        public CardDefinition Definition { get; private set; }
         public PlayerId Owner { get; }
+        public bool IsTransformed =>
+            !string.Equals(Definition.Id, BaseDefinition.Id, StringComparison.Ordinal);
+
+        internal void TransformTo(CardDefinition newDefinition)
+        {
+            Definition = newDefinition ?? throw new ArgumentNullException(nameof(newDefinition));
+        }
+
+        internal void RevertToBase()
+        {
+            Definition = BaseDefinition;
+        }
     }
 }

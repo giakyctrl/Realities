@@ -26,5 +26,6 @@ namespace Realities.Core.Duel
         public int SummonedTurn { get; }
         public bool HasAttackedThisTurn { get; internal set; }
         public bool HasChangedPositionThisTurn { get; internal set; }
+        public bool HasTransformedThisTurn { get; internal set; }
     }
 }

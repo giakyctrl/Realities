@@ -196,6 +196,19 @@ namespace Realities.Unity.Duel
             );
         }
 
+        public bool TransformCharacter(FieldSlot slot, string targetCardId)
+        {
+            if (!EnsureReady() || _aiTurnRunning)
+            {
+                return false;
+            }
+
+            return ApplyResult(
+                Engine.TransformCharacter(PlayerId.PlayerOne, slot, targetCardId),
+                "Anello Prismatico attivato: trasformazione completata!"
+            );
+        }
+
         public bool EnterBattlePhase()
         {
             if (!EnsureReady() || _aiTurnRunning)
@@ -432,6 +445,19 @@ namespace Realities.Unity.Duel
                     + ".";
             }
 
+            if (duelEvent is CharacterTransformedEvent transformed)
+            {
+                return "[T"
+                    + transformed.TurnNumber
+                    + "] "
+                    + FormatPlayer(transformed.Player)
+                    + ": "
+                    + GetCardName(transformed.PreviousCardId)
+                    + " attiva l'Anello Prismatico -> "
+                    + GetCardName(transformed.NewCardId)
+                    + "!";
+            }
+
             if (duelEvent is SpellActivatedEvent spell)
             {
                 return "[T"
@@ -565,7 +591,10 @@ namespace Realities.Unity.Duel
                 "nc_alley_sleuth",
                 "nc_clockwork_warden",
                 "nc_eclipse_duelist",
+                "nc_solar_paragon",
                 "tr_elastic_jester",
+                "tr_star_spark",
+                "tr_ink_courier",
                 "tr_ink_courier",
                 "tr_anvil_maestro",
                 "af_ember_drone",
@@ -574,6 +603,7 @@ namespace Realities.Unity.Duel
                 "af_monolith_titan",
                 "sp_rift_research",
                 "sp_overclock_surge",
+                "sp_cometic_spark",
                 "sp_orbital_beacon",
                 "sp_noir_downpour",
                 "sp_ink_splash",

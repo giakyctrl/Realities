@@ -27,12 +27,19 @@ namespace Realities.Unity.Editor
             }
 
             EnsureUrpConfigured(false);
+            EnsureInputSystemEnabled(false);
         }
 
         [MenuItem("Realities/Rendering/Configura URP ora")]
         public static void ConfigureUrpFromMenu()
         {
             EnsureUrpConfigured(true);
+        }
+
+        [MenuItem("Realities/Input/Attiva Input System (Disattiva Legacy)")]
+        public static void ConfigureInputSystemFromMenu()
+        {
+            EnsureInputSystemEnabled(true);
         }
 
         public static void EnsureUrpConfigured(bool logWhenAlreadyConfigured)
@@ -90,6 +97,41 @@ namespace Realities.Unity.Editor
                 );
             }
 #endif
+        }
+
+        public static void EnsureInputSystemEnabled(bool logWhenAlreadyConfigured)
+        {
+            var settingsAssets = AssetDatabase.LoadAllAssetsAtPath(
+                "ProjectSettings/ProjectSettings.asset"
+            );
+            if (settingsAssets == null || settingsAssets.Length == 0)
+            {
+                return;
+            }
+
+            var playerSettings = new SerializedObject(settingsAssets[0]);
+            var activeInputProp = playerSettings.FindProperty("activeInputHandler");
+            if (activeInputProp == null)
+            {
+                return;
+            }
+
+            if (activeInputProp.intValue == 1)
+            {
+                if (logWhenAlreadyConfigured)
+                {
+                    Debug.Log("Realities: Input System è già attivo (activeInputHandler=1).");
+                }
+
+                return;
+            }
+
+            activeInputProp.intValue = 1;
+            playerSettings.ApplyModifiedProperties();
+            AssetDatabase.SaveAssets();
+            Debug.Log(
+                "Realities: Input System attivato (activeInputHandler=1). Riavvia Unity una volta per rimuovere l'avviso del vecchio Input Manager."
+            );
         }
 
         private static void EnsureFolder(string parent, string folderName)

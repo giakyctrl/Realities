@@ -337,6 +337,8 @@ namespace Realities.Core.Duel
                 var tributeSlot = tributes[i];
                 var sacrificed = board.GetCharacter(tributeSlot)!;
                 board.SetCharacter(tributeSlot, null);
+                var sacrificedCardId = sacrificed.Card.Definition.Id;
+                sacrificed.Card.RevertToBase();
                 board.InternalGraveyard.Add(sacrificed.Card);
                 EmitEvent(
                     new CardTributedEvent(
@@ -346,7 +348,7 @@ namespace Realities.Core.Duel
                         player,
                         tributeSlot,
                         sacrificed.Card.InstanceId,
-                        sacrificed.Card.Definition.Id
+                        sacrificedCardId
                     )
                 );
             }
@@ -589,6 +591,109 @@ namespace Realities.Core.Duel
                 )
             );
 
+            return ActionResult.Ok();
+        }
+
+        public ActionResult TransformCharacter(PlayerId player, FieldSlot slot, string targetCardId)
+        {
+            var guard = ValidateActiveMainPhase(player);
+            if (!guard.Success)
+            {
+                return guard;
+            }
+
+            if (!IsValidSlot(slot))
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Slot {slot} is out of range."
+                );
+            }
+
+            var board = GetBoard(player);
+            var character = board.GetCharacter(slot);
+            if (character == null)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.CharacterNotFound,
+                    $"No character found in slot {slot}."
+                );
+            }
+
+            if (character.Position != BattlePosition.FaceUpAttack)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.CannotTransform,
+                    "Only a face-up character in Attack position can transform."
+                );
+            }
+
+            if (character.HasTransformedThisTurn)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.AlreadyTransformedThisTurn,
+                    "This character has already transformed this turn."
+                );
+            }
+
+            var options = character.Card.Definition.TransformOptionIds;
+            var allowed = false;
+            if (!string.IsNullOrWhiteSpace(targetCardId))
+            {
+                for (var i = 0; i < options.Count; i++)
+                {
+                    if (string.Equals(options[i], targetCardId, StringComparison.Ordinal))
+                    {
+                        allowed = true;
+                        break;
+                    }
+                }
+            }
+
+            if (
+                !allowed
+                || !Catalog.TryGetCard(targetCardId, out var targetDef)
+                || targetDef == null
+                || targetDef.CardType != CardType.Character
+            )
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidTransformTarget,
+                    $"Card '{targetCardId}' is not a valid transformation form for '{character.Card.Definition.Name}'."
+                );
+            }
+
+            var previousCardId = character.Card.Definition.Id;
+            character.Card.TransformTo(targetDef);
+            character.HasTransformedThisTurn = true;
+
+            EmitEvent(
+                new CharacterTransformedEvent(
+                    NextSequence(),
+                    TurnNumber,
+                    CurrentPhase,
+                    player,
+                    slot,
+                    character.Card.InstanceId,
+                    previousCardId,
+                    targetDef.Id
+                )
+            );
+
+            RecalculateTerrainCombos(player);
+
+            if (targetDef.IsTransformForm)
+            {
+                ExecuteEffects(
+                    player,
+                    targetDef.Effects,
+                    EffectTrigger.OnTransform,
+                    slot,
+                    targetDef.UniverseId
+                );
+            }
+
+            CheckLifePointVictory();
             return ActionResult.Ok();
         }
 
@@ -1311,6 +1416,8 @@ namespace Realities.Core.Duel
             }
 
             board.SetCharacter(slot, null);
+            var destroyedCardId = character.Card.Definition.Id;
+            character.Card.RevertToBase();
             board.InternalGraveyard.Add(character.Card);
             EmitEvent(
                 new CardDestroyedEvent(
@@ -1320,7 +1427,7 @@ namespace Realities.Core.Duel
                     player,
                     slot,
                     character.Card.InstanceId,
-                    character.Card.Definition.Id
+                    destroyedCardId
                 )
             );
         }
@@ -1419,7 +1526,15 @@ namespace Realities.Core.Duel
 
             for (var i = 0; i < setup.DeckCardIds.Count; i++)
             {
-                var definition = catalog.GetCard(setup.DeckCardIds[i]);
+                var cardId = setup.DeckCardIds[i];
+                var definition = catalog.GetCard(cardId);
+                if (definition.IsTransformForm)
+                {
+                    throw new InvalidOperationException(
+                        $"Card '{cardId}' is a transformation form and cannot be placed in a main deck."
+                    );
+                }
+
                 board.InternalDeck.Add(new CardInstance(nextInstanceId++, definition, playerId));
             }
 

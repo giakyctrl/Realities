@@ -14,7 +14,7 @@ namespace Realities.Core.Duel
         public bool IsBench => !IsActive;
         public int BenchIndex { get; }
 
-        public static FieldSlot Active { get; } = new FieldSlot(true, -1);
+        public static FieldSlot Active => new FieldSlot(true, -1);
 
         public static FieldSlot Bench(int index)
         {
