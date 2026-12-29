@@ -9,7 +9,8 @@ namespace Realities.Core.Cards
             EffectActionType action,
             int amount,
             bool requiresFriendlyTarget,
-            string description
+            string description,
+            string? targetUniverseId = null
         )
         {
             if (amount < 0)
@@ -25,6 +26,9 @@ namespace Realities.Core.Cards
             Amount = amount;
             RequiresFriendlyTarget = requiresFriendlyTarget;
             Description = description ?? string.Empty;
+            TargetUniverseId = string.IsNullOrWhiteSpace(targetUniverseId)
+                ? null
+                : targetUniverseId;
         }
 
         public EffectTrigger Trigger { get; }
@@ -32,5 +36,6 @@ namespace Realities.Core.Cards
         public int Amount { get; }
         public bool RequiresFriendlyTarget { get; }
         public string Description { get; }
+        public string? TargetUniverseId { get; }
     }
 }

@@ -12,8 +12,14 @@ namespace Realities.Core.Duel
         private readonly List<DuelEvent> _eventLog = new List<DuelEvent>();
         private int _nextEventSequence = 1;
 
-        private DuelEngine(DuelRules rules, PlayerBoard playerOneBoard, PlayerBoard playerTwoBoard)
+        private DuelEngine(
+            CardCatalog catalog,
+            DuelRules rules,
+            PlayerBoard playerOneBoard,
+            PlayerBoard playerTwoBoard
+        )
         {
+            Catalog = catalog;
             Rules = rules;
             _boards = new PlayerBoard[] { playerOneBoard, playerTwoBoard };
             EventLog = new ReadOnlyCollection<DuelEvent>(_eventLog);
@@ -25,6 +31,7 @@ namespace Realities.Core.Duel
             CurrentPhase = DuelPhase.Draw;
         }
 
+        public CardCatalog Catalog { get; }
         public DuelRules Rules { get; }
         public DuelStatus Status { get; private set; }
         public PlayerId? Winner { get; private set; }
@@ -91,7 +98,7 @@ namespace Realities.Core.Duel
                 SeededRandomSource.Shuffle(boardTwo.InternalDeck, rng);
             }
 
-            var engine = new DuelEngine(rules, boardOne, boardTwo);
+            var engine = new DuelEngine(catalog, rules, boardOne, boardTwo);
             engine.EmitEvent(
                 new DuelStartedEvent(
                     engine.NextSequence(),
@@ -363,9 +370,22 @@ namespace Realities.Core.Duel
                 )
             );
 
+            if (board.GetTerrain(targetSlot) == null || tributes.Count > 0)
+            {
+                SetSlotTerrain(player, targetSlot, card.Definition.UniverseId);
+            }
+
+            RecalculateTerrainCombos(player);
+
             if (position == BattlePosition.FaceUpAttack)
             {
-                ExecuteEffects(player, card.Definition.Effects, EffectTrigger.OnSummon, targetSlot);
+                ExecuteEffects(
+                    player,
+                    card.Definition.Effects,
+                    EffectTrigger.OnSummon,
+                    targetSlot,
+                    card.Definition.UniverseId
+                );
 
                 if (Status == DuelStatus.InProgress && tributes.Count > 0)
                 {
@@ -373,7 +393,8 @@ namespace Realities.Core.Duel
                         player,
                         card.Definition.Effects,
                         EffectTrigger.OnTributeSummon,
-                        targetSlot
+                        targetSlot,
+                        card.Definition.UniverseId
                     );
                 }
             }
@@ -430,6 +451,7 @@ namespace Realities.Core.Duel
                 )
             );
 
+            RecalculateTerrainCombos(player);
             return ActionResult.Ok();
         }
 
@@ -492,6 +514,7 @@ namespace Realities.Core.Duel
                 )
             );
 
+            RecalculateTerrainCombos(player);
             return ActionResult.Ok();
         }
 
@@ -601,13 +624,23 @@ namespace Realities.Core.Duel
             }
 
             var requiresFriendlyTarget = false;
+            var requiresOccupiedCharacter = false;
             for (var i = 0; i < card.Definition.Effects.Count; i++)
             {
                 var effect = card.Definition.Effects[i];
-                if (effect.Trigger == EffectTrigger.OnActivate && effect.RequiresFriendlyTarget)
+                if (effect.Trigger != EffectTrigger.OnActivate)
+                {
+                    continue;
+                }
+
+                if (effect.RequiresFriendlyTarget)
                 {
                     requiresFriendlyTarget = true;
-                    break;
+                }
+
+                if (effect.Action == EffectActionType.BoostAttack)
+                {
+                    requiresOccupiedCharacter = true;
                 }
             }
 
@@ -617,7 +650,7 @@ namespace Realities.Core.Duel
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidTarget,
-                        "This spell requires a friendly character target."
+                        "This spell requires a friendly field slot target."
                     );
                 }
 
@@ -629,7 +662,10 @@ namespace Realities.Core.Duel
                     );
                 }
 
-                if (board.GetCharacter(targetFriendlySlot.Value) == null)
+                if (
+                    requiresOccupiedCharacter
+                    && board.GetCharacter(targetFriendlySlot.Value) == null
+                )
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidTarget,
@@ -655,7 +691,8 @@ namespace Realities.Core.Duel
                 player,
                 card.Definition.Effects,
                 EffectTrigger.OnActivate,
-                targetFriendlySlot
+                targetFriendlySlot,
+                card.Definition.UniverseId
             );
 
             board.InternalGraveyard.Add(card);
@@ -1082,7 +1119,8 @@ namespace Realities.Core.Duel
             PlayerId owner,
             IReadOnlyList<CardEffectDefinition> effects,
             EffectTrigger trigger,
-            FieldSlot? targetFriendlySlot
+            FieldSlot? targetFriendlySlot,
+            string? sourceUniverseId
         )
         {
             for (var i = 0; i < effects.Count; i++)
@@ -1136,7 +1174,130 @@ namespace Realities.Core.Duel
                         }
 
                         break;
+                    case EffectActionType.TerraformSlot:
+                        if (targetFriendlySlot.HasValue)
+                        {
+                            var newUniverse = !string.IsNullOrWhiteSpace(effect.TargetUniverseId)
+                                ? effect.TargetUniverseId
+                                : sourceUniverseId;
+                            SetSlotTerrain(owner, targetFriendlySlot.Value, newUniverse);
+                            RecalculateTerrainCombos(owner);
+                        }
+
+                        break;
                 }
+            }
+        }
+
+        private void SetSlotTerrain(PlayerId player, FieldSlot slot, string? newUniverseId)
+        {
+            var board = GetBoard(player);
+            var previousUniverseId = board.GetTerrain(slot);
+            if (string.Equals(previousUniverseId, newUniverseId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            board.SetTerrain(slot, newUniverseId);
+            EmitEvent(
+                new TileTerrainChangedEvent(
+                    NextSequence(),
+                    TurnNumber,
+                    CurrentPhase,
+                    player,
+                    slot,
+                    previousUniverseId,
+                    newUniverseId
+                )
+            );
+        }
+
+        private void RecalculateTerrainCombos(PlayerId player)
+        {
+            var board = GetBoard(player);
+            RecalculateSlotCombo(player, board, FieldSlot.Active);
+            for (var b = 0; b < board.BenchZones.Count; b++)
+            {
+                RecalculateSlotCombo(player, board, FieldSlot.Bench(b));
+            }
+        }
+
+        private void RecalculateSlotCombo(PlayerId player, PlayerBoard board, FieldSlot slot)
+        {
+            var character = board.GetCharacter(slot);
+            if (character == null)
+            {
+                return;
+            }
+
+            var slotTerrain = board.GetTerrain(slot);
+            var hasAffinity =
+                !string.IsNullOrEmpty(slotTerrain)
+                && string.Equals(
+                    slotTerrain,
+                    character.Card.Definition.UniverseId,
+                    StringComparison.Ordinal
+                );
+
+            var atkBonus = 0;
+            var defBonus = 0;
+            var hasResonance = false;
+
+            if (
+                hasAffinity
+                && Catalog.TryGetUniverse(slotTerrain!, out var universe)
+                && universe != null
+            )
+            {
+                atkBonus = universe.TerrainAttackBonus;
+                defBonus = universe.TerrainDefenseBonus;
+
+                if (slot.IsActive)
+                {
+                    for (var b = 0; b < board.BenchTerrains.Count; b++)
+                    {
+                        if (
+                            string.Equals(
+                                board.BenchTerrains[b],
+                                slotTerrain,
+                                StringComparison.Ordinal
+                            )
+                        )
+                        {
+                            hasResonance = true;
+                            atkBonus += Rules.TerrainResonanceAttackBonus;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (
+                character.TerrainAttackBonus != atkBonus
+                || character.TerrainDefenseBonus != defBonus
+                || character.HasTerrainAffinity != hasAffinity
+                || character.HasTerrainResonance != hasResonance
+            )
+            {
+                character.TerrainAttackBonus = atkBonus;
+                character.TerrainDefenseBonus = defBonus;
+                character.HasTerrainAffinity = hasAffinity;
+                character.HasTerrainResonance = hasResonance;
+
+                EmitEvent(
+                    new TerrainComboUpdatedEvent(
+                        NextSequence(),
+                        TurnNumber,
+                        CurrentPhase,
+                        player,
+                        slot,
+                        character.Card.InstanceId,
+                        atkBonus,
+                        defBonus,
+                        hasAffinity,
+                        hasResonance
+                    )
+                );
             }
         }
 

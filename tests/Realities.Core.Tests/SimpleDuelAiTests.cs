@@ -71,8 +71,6 @@ namespace Realities.Core.Tests
             return new List<string>
             {
                 "vp_orbital_scout",
-                "vp_orbital_scout",
-                "vp_solar_lancer",
                 "vp_solar_lancer",
                 "vp_aegis_commander",
                 "vp_nova_sovereign",
@@ -88,8 +86,10 @@ namespace Realities.Core.Tests
                 "af_monolith_titan",
                 "sp_rift_research",
                 "sp_overclock_surge",
-                "sp_cometic_spark",
-                "sp_lantern_tonic",
+                "sp_orbital_beacon",
+                "sp_noir_downpour",
+                "sp_ink_splash",
+                "sp_magma_eruption",
             };
         }
     }

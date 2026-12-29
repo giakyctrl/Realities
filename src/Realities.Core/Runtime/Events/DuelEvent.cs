@@ -408,4 +408,63 @@ namespace Realities.Core.Events
         public PlayerId Winner { get; }
         public WinReason Reason { get; }
     }
+
+    public sealed class TileTerrainChangedEvent : DuelEvent
+    {
+        public TileTerrainChangedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            FieldSlot slot,
+            string? previousUniverseId,
+            string? newUniverseId
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            Slot = slot;
+            PreviousUniverseId = previousUniverseId;
+            NewUniverseId = newUniverseId;
+        }
+
+        public PlayerId Player { get; }
+        public FieldSlot Slot { get; }
+        public string? PreviousUniverseId { get; }
+        public string? NewUniverseId { get; }
+    }
+
+    public sealed class TerrainComboUpdatedEvent : DuelEvent
+    {
+        public TerrainComboUpdatedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            FieldSlot slot,
+            int cardInstanceId,
+            int terrainAttackBonus,
+            int terrainDefenseBonus,
+            bool hasAffinity,
+            bool hasResonance
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            Slot = slot;
+            CardInstanceId = cardInstanceId;
+            TerrainAttackBonus = terrainAttackBonus;
+            TerrainDefenseBonus = terrainDefenseBonus;
+            HasAffinity = hasAffinity;
+            HasResonance = hasResonance;
+        }
+
+        public PlayerId Player { get; }
+        public FieldSlot Slot { get; }
+        public int CardInstanceId { get; }
+        public int TerrainAttackBonus { get; }
+        public int TerrainDefenseBonus { get; }
+        public bool HasAffinity { get; }
+        public bool HasResonance { get; }
+    }
 }

@@ -15,8 +15,14 @@ namespace Realities.Core.Duel
         public BattlePosition Position { get; internal set; }
         public int AttackModifier { get; internal set; }
         public int DefenseModifier { get; internal set; }
-        public int CurrentAttack => Math.Max(0, Card.Definition.Attack + AttackModifier);
-        public int CurrentDefense => Math.Max(0, Card.Definition.Defense + DefenseModifier);
+        public int TerrainAttackBonus { get; internal set; }
+        public int TerrainDefenseBonus { get; internal set; }
+        public bool HasTerrainAffinity { get; internal set; }
+        public bool HasTerrainResonance { get; internal set; }
+        public int CurrentAttack =>
+            Math.Max(0, Card.Definition.Attack + AttackModifier + TerrainAttackBonus);
+        public int CurrentDefense =>
+            Math.Max(0, Card.Definition.Defense + DefenseModifier + TerrainDefenseBonus);
         public int SummonedTurn { get; }
         public bool HasAttackedThisTurn { get; internal set; }
         public bool HasChangedPositionThisTurn { get; internal set; }

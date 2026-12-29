@@ -80,7 +80,11 @@ namespace Realities.Core.Serialization
                             u.Id!,
                             u.DisplayName!,
                             u.Description ?? string.Empty,
-                            u.AccentColorHex ?? "#FFFFFF"
+                            u.AccentColorHex ?? "#FFFFFF",
+                            u.TerrainName ?? string.Empty,
+                            u.TerrainAttackBonus,
+                            u.TerrainDefenseBonus,
+                            u.TerrainDescription ?? string.Empty
                         )
                     );
                 }
@@ -129,7 +133,8 @@ namespace Realities.Core.Serialization
                                     eff.Action.Value,
                                     eff.Amount,
                                     eff.RequiresFriendlyTarget,
-                                    eff.Description ?? string.Empty
+                                    eff.Description ?? string.Empty,
+                                    eff.TargetUniverseId
                                 )
                             );
                         }
@@ -207,6 +212,18 @@ namespace Realities.Core.Serialization
 
             [JsonProperty("accentColorHex")]
             public string? AccentColorHex { get; set; }
+
+            [JsonProperty("terrainName")]
+            public string? TerrainName { get; set; }
+
+            [JsonProperty("terrainAttackBonus")]
+            public int TerrainAttackBonus { get; set; }
+
+            [JsonProperty("terrainDefenseBonus")]
+            public int TerrainDefenseBonus { get; set; }
+
+            [JsonProperty("terrainDescription")]
+            public string? TerrainDescription { get; set; }
         }
 
         private sealed class CardDto
@@ -261,6 +278,9 @@ namespace Realities.Core.Serialization
 
             [JsonProperty("description")]
             public string? Description { get; set; }
+
+            [JsonProperty("targetUniverseId")]
+            public string? TargetUniverseId { get; set; }
         }
     }
 }

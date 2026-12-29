@@ -1,34 +1,52 @@
 # Realities
 
-**Realities** è un gioco di carte tattico basato su **evocazione per tributo/sacrificio** (in stile *Yu-Gi-Oh!*) ambientato in un multiverso di personaggi e universi differenti, abbinato a **esplorazione 3D e narrativa in Unity (C#)**.
+**Realities** è un gioco di carte tattico 3D che fonde:
+- **Evocazioni per tributo e animazioni spettacolari** in stile *Yu-Gi-Oh!* (pesca ad arco, anelli di sacrificio, impatto boss con shockwave e camera shake).
+- **Campo di gioco interattivo a biomi** in stile *Card Wars*: ogni slot si trasforma nel terreno dell'universo della carta evocata (o tramite Magie Terraform), conferendo bonus ATK/DEF e **Risonanza Ambientale (`+200 ATK`)** tra Attiva e Panchina.
+- **Atmosfera e libertà fisica** in stile *Inscryption*: tavolo illuminato da una lampada sospesa dentro un **Covo Segreto 3D**, campanello in ottone per passare il turno e possibilità di **alzarsi dal tavolo (`S` / `Tab`)** per muoversi liberamente nella stanza (`WASD` + mouse) e tornare a sedersi (`E`).
+- **Stile grafico fumetto italiano (Bonelliano / chiaroscuro)**: shader URP 17 (`RealitiesBonelliToon.shader`) con contorni a china, tratteggio incrociato nelle ombre e carte procedurali illustrate.
 
-Il motore delle regole (`Realities.Core`) è completamente **data-driven** e privo di riferimenti a `UnityEngine`: carte, universi, statistiche ed effetti vengono caricati da pack JSON esterni senza cablare personaggi o IP protette nel codice.
+Il motore delle regole (`Realities.Core`) è **100% data-driven** e privo di dipendenze `UnityEngine`.
 
 ---
 
 ## Campo e fasi del turno
 
-- **Life Points:** `4000` (Speed Duel predefinito; disponibile anche `DuelRules.Classic` da `8000 LP`)
+- **Life Points:** `4000` (Speed Duel predefinito; preset `DuelRules.Classic` da `8000 LP`)
 - **Campo per giocatore:** **`1` slot Carta Attiva** + **`3` slot Panchina** + `3` zone Supporto
 - **Soglie tributo:**
-  - **Livello 1–4:** `0` tributi (giocabile direttamente come **Attiva** o in **Panchina**)
+  - **Livello 1–4:** `0` tributi (giocabile come **Attiva** o in **Panchina**)
   - **Livello 5–6:** `1` tributo (da Attiva o Panchina)
   - **Livello 7+:** `2` tributi (da Attiva o Panchina)
-- **Fasi del turno (esplicite):**
-  1. **Fase di Pesca (`Draw`):** peschi `1` carta dal mazzo (anche al primo turno!).
-  2. **Fase Principale (`Main`):** decidi quali carte lasciare in mano, mettere in **Panchina**, evocare come **Carta Attiva** (anche tramite tributi), promuovere/scambiare tra Panchina e Attiva, o attivare carte Magia.
-  3. **Fase di Attacco (`Battle`, opzionale):** attacca con la tua Carta Attiva contro la Carta Attiva avversaria (o attacco diretto se lo slot Attivo nemico è libero). Saltata solo al Turno 1.
-  4. **Fine del Turno (`End`):** passa la mano all'avversario (che riparte dalla propria Fase di Pesca).
+- **Combo Terreno (*Card Wars*):**
+  - `vanguard_prime` → **Piattaforma Cosmica** (`+300 ATK`)
+  - `noir_citadel` → **Vicolo Piovoso** (`+200 ATK / +300 DEF`)
+  - `toon_rift` → **Fenditura d'Inchiostro** (`+250 ATK / +250 DEF`)
+  - `abyssal_forge` → **Forgia Vulcanica** (`+400 ATK / -100 DEF`)
+  - **Risonanza:** se almeno uno slot **Panchina** ha lo stesso bioma dello slot **Attivo** (e la Carta Attiva appartiene a quell'universo), ottiene un ulteriore **`+200 ATK`**.
+- **4 fasi esplicite:**
+  1. **Fase di Pesca (`Draw`):** clicca il Mazzo 3D o premi *Pesca Carta* (anche al Turno 1).
+  2. **Fase Principale (`Main`):** seleziona le carte in mano 3D, scegli se giocarle in **Attiva** o **Panchina**, seleziona eventuali **Tributi** sul tavolo, promuovi/scambia Attiva ↔ Panchina o lancia **Magie / Terraform**.
+  3. **Fase di Attacco (`Battle`, opzionale):** attacca la Carta Attiva avversaria o colpisci direttamente. Saltata solo al Turno 1.
+  4. **Fine del Turno (`End`):** clicca il **campanello in ottone** o premi *Fine Turno*.
 
 ---
 
-## Come provarlo subito in Unity (3 passaggi)
+## Come provarlo in Unity 6.7 LTS (`6000.7.1f1`)
 
-La cartella `unity/` è **già collegata automaticamente** al motore `src/Realities.Core` e contiene un prototipo giocabile contro l'AI (`SimpleDuelAi`). Non devi modificare alcun file a mano:
+La cartella `unity/` è già configurata con **Universal Render Pipeline (URP `17.7.0`)**, collegata a `src/Realities.Core` e dotata di **auto-configurazione URP** e **sincronizzazione automatica da GitHub**:
 
-1. **Scarica/aggiorna il progetto sul tuo PC** (da GitHub Desktop premi *Pull origin*, oppure da terminale `git pull`).
-2. **Apri Unity Hub → `Add` / `Add project from disk` → seleziona la cartella `unity/`** dentro `Realities` (target attuale: **Unity 6.7 LTS `6000.7.1f1`**).
-3. **Premi Play (▶)** in Unity: il prototipo parte subito con **Fase di Pesca → Fase Principale → Fase di Attacco → Fine Turno** contro l'AI.
+1. **Aggiorna il repository sul tuo PC** (`git pull` o *Pull origin* su GitHub Desktop) — dopo la prima apertura, Unity controllerà automaticamente gli aggiornamenti all'avvio tramite **`Realities → GitHub`**.
+2. **Apri Unity Hub → `Add` → seleziona la cartella `unity/`** (`Unity 6000.7.1f1`). All'apertura `UrpAutoConfigurator` crea e assegna automaticamente l'asset URP eliminando l'avviso *Built-in Render Pipeline is deprecated*.
+3. **Premi Play (▶):** ti trovi seduto nel **Covo Segreto 3D** davanti al tavolo e all'avversario AI. Usa **`S`** / **`Tab`** (o il bottone *Alzati*) per camminare nella stanza, **`E`** vicino al tavolo per risederti.
+
+---
+
+## Aggiornamento e Build Automatiche (GitHub → Unity → Release)
+
+- **Sincronizzazione automatica nell'Editor Unity:** [`GitHubAutoSync.cs`](unity/Assets/Editor/GitHubAutoSync.cs) esegue `git fetch` e `git pull --ff-only` all'apertura dell'Editor (con toggle e comando manuale nel menu **`Realities → GitHub`**).
+- **Build automatica cloud (GitHub Actions):** [`.github/workflows/unity-build.yml`](.github/workflows/unity-build.yml) usa `game-ci/unity-builder@v4` per compilare **`Realities-Windows64.zip`** ad ogni push su `main` e pubblicarlo automaticamente come **GitHub Release** sui tag `v*.*.*`.
+  - Per attivarla, aggiungi una sola volta in **GitHub → Settings → Secrets and variables → Actions** il secret `UNITY_LICENSE` (file `.ulf` della licenza Unity) oppure `UNITY_EMAIL` / `UNITY_PASSWORD` / `UNITY_SERIAL`. Finché il secret non è presente, il workflow si salta in modo pulito senza bloccare le PR.
 
 ---
 
@@ -36,70 +54,36 @@ La cartella `unity/` è **già collegata automaticamente** al motore `src/Realit
 
 ```text
 Realities/
-├── src/
-│   └── Realities.Core/          # Pacchetto UPM locale Unity (netstandard2.1, C# 9.0, zero UnityEngine)
-│       ├── package.json
-│       ├── Realities.Core.csproj
-│       └── Runtime/
-│           ├── Realities.Core.asmdef
-│           ├── AI/              # SimpleDuelAi deterministica per duelli contro il computer
-│           ├── Cards/           # Modelli di carte, universi, effetti e CardCatalog validato
-│           ├── Duel/            # DuelEngine, FieldSlot (Attiva/Panchina), DuelRules, combattimento
-│           ├── Events/          # Flusso eventi immutabile per agganciare animazioni 3D e narrativa
-│           └── Serialization/   # Loader JSON (Newtonsoft.Json) per card pack esterni
-├── unity/                       # Progetto Unity pronto all'uso (già collegato a src/Realities.Core)
-│   ├── Packages/manifest.json
-│   ├── ProjectSettings/ProjectVersion.txt
+├── src/Realities.Core/            # Pacchetto UPM locale Unity (netstandard2.1, C# 9.0, zero UnityEngine)
+├── unity/
+│   ├── Packages/manifest.json     # URP 17.7.0 + Realities.Core + Newtonsoft.Json
+│   ├── ProjectSettings/ProjectVersion.txt (6000.7.1f1)
 │   └── Assets/
-│       ├── Scripts/Duel/        # DuelSessionController, DuelPrototypeHud, DuelPrototypeBootstrap
+│       ├── Editor/                # UrpAutoConfigurator, GitHubAutoSync, RealitiesBuildScript
+│       ├── Shaders/               # RealitiesBonelliToon.shader (cel shading + tratteggio + china)
+│       ├── Scripts/
+│       │   ├── Visuals/           # BonelliMaterialFactory, ComicCardArtGenerator
+│       │   ├── World/             # SecretHideoutBuilder, HideoutCameraAndPlayerController
+│       │   └── Duel/              # BoardTile3DView, Card3DView, DuelAnimationDirector,
+│       │                          # DuelTable3DController, DuelTableHud, DuelSessionController
 │       └── StreamingAssets/Cards/starter_pack.json
-├── tests/
-│   └── Realities.Core.Tests/    # Suite di test NUnit 3 (.NET 8)
-├── data/
-│   └── cards/
-│       └── starter_pack.json    # Pack iniziale originale (4 universi, 18 carte, IP-safe)
-├── .github/
-│   ├── ISSUE_TEMPLATE/          # Moduli per bug report e bilanciamento Alpha/Beta
-│   └── workflows/ci.yml         # CI: csharpier check, build Release, test NUnit
-├── .agents/environment.json     # Setup automatico ambiente cloud (Git LFS + CSharpier)
-├── Directory.Build.props        # Reindirizza gli output .NET in .artifacts/ (src/ resta pulito)
-├── .gitattributes               # Regole text/YAML Unity + Git LFS per asset binari
-├── .gitignore                   # Esclusioni Unity, IDE e artefatti .NET
-├── CHANGELOG.md                 # Registro versioni (Keep a Changelog / SemVer)
-└── Realities.sln
+├── tests/Realities.Core.Tests/    # Suite NUnit 3 (.NET 8)
+├── data/cards/starter_pack.json   # 4 universi + 22 carte originali IP-safe (incluse 4 Magie Terraform)
+└── .github/workflows/             # ci.yml (.NET + CSharpier) e unity-build.yml (GameCI)
 ```
 
 ---
 
-## Sviluppo, build e test (Locale o Cloud)
-
-Requisiti: **.NET 8 SDK**, **Git LFS** e **CSharpier `1.4.3`**.
+## Sviluppo, build e test (.NET / Cloud)
 
 ```bash
-# Verifica formattazione C#
-csharpier check src tests unity/Assets/Scripts
-
-# Formatta automaticamente
-csharpier format src tests unity/Assets/Scripts
-
-# Build Release (gli artefatti vanno in .artifacts/)
+csharpier check src tests unity/Assets/Scripts unity/Assets/Editor
 dotnet build Realities.sln --configuration Release
-
-# Esecuzione test NUnit
 dotnet test Realities.sln --configuration Release --no-build --verbosity normal
 ```
 
 ---
 
-## Strategia di rilascio: GitHub → Steam
-
-- **`main`:** versioni stabili e milestone validate dalla CI.
-- **`develop`:** iterazioni attive durante lo sviluppo di feature e asset (con Git LFS).
-- **Alpha / Beta (GitHub Releases):** pubblicate tramite tag prerelease (`v0.1.0-alpha.1`, `v0.5.0-beta.2`) con note tratte da [CHANGELOG.md](CHANGELOG.md) e segnalazioni strutturate tramite gli Issue template.
-- **Ufficiale (Steam / SteamPipe):** build reali compilate sul target finale (Windows 64-bit, eventuale Linux / Steam Deck) e caricate su branch dedicati (`beta-testers`, `default`).
-
----
-
 ## Nota legale e gestione IP
 
-Questo repository pubblico contiene esclusivamente un motore **data-driven** e carte originali di esempio (`data/cards/starter_pack.json`). Per una futura distribuzione su **GitHub Releases** pubblici o **Steam**, mantieni nei pack pubblicati solo personaggi e marchi originali o correttamente licenziati.
+Questo repository pubblico contiene esclusivamente un motore **data-driven** e carte originali di esempio (`data/cards/starter_pack.json`). Per distribuzioni pubbliche su GitHub Releases o Steam, utilizza solo personaggi e marchi originali o correttamente licenziati.

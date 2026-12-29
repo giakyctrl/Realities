@@ -18,7 +18,8 @@ namespace Realities.Core.Duel
             bool firstPlayerSkipsDraw = false,
             bool firstPlayerSkipsBattle = true,
             int oneTributeMinLevel = 5,
-            int twoTributeMinLevel = 7
+            int twoTributeMinLevel = 7,
+            int terrainResonanceAttackBonus = 200
         )
         {
             if (startingLifePoints <= 0)
@@ -61,6 +62,11 @@ namespace Realities.Core.Duel
                 throw new ArgumentOutOfRangeException(nameof(oneTributeMinLevel));
             }
 
+            if (terrainResonanceAttackBonus < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(terrainResonanceAttackBonus));
+            }
+
             StartingLifePoints = startingLifePoints;
             BenchZoneCount = benchZoneCount;
             SupportZoneCount = supportZoneCount;
@@ -74,6 +80,7 @@ namespace Realities.Core.Duel
             FirstPlayerSkipsBattle = firstPlayerSkipsBattle;
             OneTributeMinLevel = oneTributeMinLevel;
             TwoTributeMinLevel = twoTributeMinLevel;
+            TerrainResonanceAttackBonus = terrainResonanceAttackBonus;
         }
 
         public static DuelRules SpeedDuel { get; } =
@@ -90,7 +97,8 @@ namespace Realities.Core.Duel
                 firstPlayerSkipsDraw: false,
                 firstPlayerSkipsBattle: true,
                 oneTributeMinLevel: 5,
-                twoTributeMinLevel: 7
+                twoTributeMinLevel: 7,
+                terrainResonanceAttackBonus: 200
             );
 
         public static DuelRules Classic { get; } =
@@ -107,7 +115,8 @@ namespace Realities.Core.Duel
                 firstPlayerSkipsDraw: false,
                 firstPlayerSkipsBattle: true,
                 oneTributeMinLevel: 5,
-                twoTributeMinLevel: 7
+                twoTributeMinLevel: 7,
+                terrainResonanceAttackBonus: 200
             );
 
         public int StartingLifePoints { get; }
@@ -123,6 +132,7 @@ namespace Realities.Core.Duel
         public bool FirstPlayerSkipsBattle { get; }
         public int OneTributeMinLevel { get; }
         public int TwoTributeMinLevel { get; }
+        public int TerrainResonanceAttackBonus { get; }
 
         public int GetRequiredTributes(CardDefinition card)
         {

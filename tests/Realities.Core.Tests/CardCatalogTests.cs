@@ -16,9 +16,16 @@ namespace Realities.Core.Tests
             var catalog = TestHelpers.LoadStarterCatalog();
 
             Assert.That(catalog.AllUniverses.Count, Is.EqualTo(4));
-            Assert.That(catalog.AllCards.Count, Is.EqualTo(18));
+            Assert.That(catalog.AllCards.Count, Is.EqualTo(22));
             Assert.That(catalog.TryGetUniverse("vanguard_prime", out var vanguard), Is.True);
             Assert.That(vanguard!.DisplayName, Is.EqualTo("Vanguard Prime"));
+            Assert.That(vanguard.TerrainName, Is.EqualTo("Piattaforma Cosmica"));
+            Assert.That(vanguard.TerrainAttackBonus, Is.EqualTo(300));
+
+            foreach (var universe in catalog.AllUniverses)
+            {
+                Assert.That(string.IsNullOrWhiteSpace(universe.TerrainName), Is.False);
+            }
 
             Assert.That(
                 catalog.AllCards.Count(c => c.CardType == CardType.Character && c.Level <= 4),
@@ -34,7 +41,7 @@ namespace Realities.Core.Tests
                 catalog.AllCards.Count(c => c.CardType == CardType.Character && c.Level >= 7),
                 Is.EqualTo(2)
             );
-            Assert.That(catalog.AllCards.Count(c => c.CardType == CardType.Spell), Is.EqualTo(4));
+            Assert.That(catalog.AllCards.Count(c => c.CardType == CardType.Spell), Is.EqualTo(8));
 
             var vanguardCards = catalog.GetCardsByUniverse("vanguard_prime");
             Assert.That(vanguardCards.Count, Is.GreaterThanOrEqualTo(4));

@@ -22,5 +22,6 @@ namespace Realities.Core.Cards
         DealDamage = 2,
         HealLifePoints = 3,
         BoostAttack = 4,
+        TerraformSlot = 5,
     }
 }
