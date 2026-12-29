@@ -90,13 +90,16 @@ namespace Realities.Unity.Visuals
             var pixels = new Color32[Width * Height];
             var paper = BonelliMaterialFactory.ComicPaperCream;
             var ink = new Color(0.05f, 0.05f, 0.07f);
-            var gold = new Color(0.88f, 0.70f, 0.30f);
+            var gold = new Color(0.90f, 0.72f, 0.32f);
+            var goldHi = new Color(1.0f, 0.91f, 0.62f);
             var accent = BonelliMaterialFactory.GetUniverseColor(card.UniverseId);
-            var softBg = Color.Lerp(accent, new Color(0.95f, 0.92f, 0.86f), 0.65f);
-            var darkAccent = Color.Lerp(accent, ink, 0.52f);
+            var softBg = Color.Lerp(accent, paper, 0.62f);
+            var darkAccent = Color.Lerp(accent, ink, 0.55f);
+            var lightAccent = Color.Lerp(accent, Color.white, 0.34f);
 
-            // Outer Bonelli parchment card frame with double metallic ink trim.
+            // Outer Bonelli parchment card frame with subtle aged vignette and metallic double trim.
             FillRect(pixels, 0, 0, Width, Height, paper);
+            ApplySoftEdgeVignette(pixels, 0.14f, new Color(0.56f, 0.44f, 0.30f));
             DrawBorder(pixels, 0, 0, Width, Height, 14, ink);
             DrawBorder(
                 pixels,
@@ -105,17 +108,18 @@ namespace Realities.Unity.Visuals
                 Width - 28,
                 Height - 28,
                 6,
-                card.IsTransformForm ? new Color(0.20f, 0.86f, 0.54f) : accent
+                card.IsTransformForm ? new Color(0.20f, 0.90f, 0.56f) : accent
             );
+            DrawBorder(pixels, 20, 20, Width - 40, Height - 40, 2, goldHi);
             DrawBorder(pixels, 22, 22, Width - 44, Height - 44, 3, gold);
 
-            // Top title header banner (leaves crisp space on right for Cost Crystal medallion).
+            // Top title header banner with metallic bevel stripe.
             FillRect(pixels, 28, Height - 98, Width - 56, 68, accent);
+            FillRect(pixels, 33, Height - 42, Width - 66, 8, lightAccent);
+            FillRect(pixels, 33, Height - 93, Width - 66, 11, darkAccent);
             DrawBorder(pixels, 28, Height - 98, Width - 56, 68, 5, ink);
-            // Subtle darker shade stripe across bottom of title banner.
-            FillRect(pixels, 33, Height - 93, Width - 66, 10, darkAccent);
 
-            // Art illustration window (x: 28, y: 214, w: 456, h: 392).
+            // Art illustration window (x: 28, y: 214, w: 456, h: 392) with inner gold bezel.
             var artX = 28;
             var artY = 214;
             var artW = Width - 56;
@@ -154,74 +158,89 @@ namespace Realities.Unity.Visuals
                 );
             }
 
+            // Layered inner bezel around illustration + corner rivets.
             DrawBorder(pixels, artX, artY, artW, artH, 6, ink);
-
-            // Subtle corner brass pins on the illustration frame.
-            DrawFilledCircle(pixels, artX + 12, artY + 12, 5.5f, gold);
-            DrawFilledCircle(pixels, artX + artW - 12, artY + 12, 5.5f, gold);
-            DrawFilledCircle(pixels, artX + 12, artY + artH - 12, 5.5f, gold);
-            DrawFilledCircle(pixels, artX + artW - 12, artY + artH - 12, 5.5f, gold);
+            DrawBorder(pixels, artX + 6, artY + 6, artW - 12, artH - 12, 2, gold);
+            DrawCornerRivet(pixels, artX + 14, artY + 14, ink, gold, goldHi);
+            DrawCornerRivet(pixels, artX + artW - 14, artY + 14, ink, gold, goldHi);
+            DrawCornerRivet(pixels, artX + 14, artY + artH - 14, ink, gold, goldHi);
+            DrawCornerRivet(pixels, artX + artW - 14, artY + artH - 14, ink, gold, goldHi);
 
             // Bottom parchment description panel + crisp halftone texture.
-            FillRect(pixels, 28, 28, Width - 56, 174, new Color(0.97f, 0.94f, 0.88f));
+            FillRect(pixels, 28, 28, Width - 56, 174, new Color(0.97f, 0.94f, 0.87f));
             DrawHalftonePattern(
                 pixels,
                 34,
                 34,
                 Width - 68,
                 162,
-                new Color(0.86f, 0.80f, 0.68f),
-                22,
-                2.0f
+                new Color(0.86f, 0.79f, 0.67f),
+                20,
+                1.9f
             );
             DrawBorder(pixels, 28, 28, Width - 56, 174, 5, ink);
+            DrawBorder(pixels, 33, 33, Width - 66, 164, 2, gold);
 
-            // Thin universe accent ribbon separating art from rules/stats box.
+            // Universe accent ribbon separating art from rules/stats box.
             FillRect(pixels, 32, 188, Width - 64, 10, darkAccent);
+            FillRect(pixels, 32, 194, Width - 64, 3, gold);
 
             if (card.CardType == CardType.Character)
             {
-                // ATK (crimson) and DEF (steel blue) comic corner shields.
-                FillRect(pixels, 42, 42, 198, 56, new Color(0.76f, 0.20f, 0.16f));
-                DrawBorder(pixels, 42, 42, 198, 56, 4, ink);
-                DrawBorder(pixels, 46, 46, 190, 48, 2, new Color(0.96f, 0.72f, 0.42f));
-
-                FillRect(pixels, Width - 240, 42, 198, 56, new Color(0.16f, 0.34f, 0.60f));
-                DrawBorder(pixels, Width - 240, 42, 198, 56, 4, ink);
-                DrawBorder(pixels, Width - 236, 46, 190, 48, 2, new Color(0.68f, 0.84f, 0.98f));
+                // Engraved ATK (crimson) and DEF (steel blue) comic corner shields.
+                DrawStatShield(
+                    pixels,
+                    42,
+                    42,
+                    198,
+                    58,
+                    new Color(0.76f, 0.19f, 0.15f),
+                    new Color(0.92f, 0.36f, 0.26f),
+                    new Color(0.98f, 0.76f, 0.42f),
+                    ink
+                );
+                DrawStatShield(
+                    pixels,
+                    Width - 240,
+                    42,
+                    198,
+                    58,
+                    new Color(0.15f, 0.33f, 0.60f),
+                    new Color(0.28f, 0.50f, 0.82f),
+                    new Color(0.72f, 0.88f, 1.0f),
+                    ink
+                );
 
                 // Small prismatic ring indicator pill on characters with transform options.
                 if (card.TransformOptionIds.Count > 0)
                 {
                     FillRect(
                         pixels,
-                        Width * 0.5f - 78,
-                        128,
-                        156,
-                        36,
-                        new Color(0.08f, 0.36f, 0.24f)
+                        Width * 0.5f - 82,
+                        126,
+                        164,
+                        38,
+                        new Color(0.06f, 0.36f, 0.24f)
                     );
-                    DrawBorder(pixels, Width * 0.5f - 78, 128, 156, 36, 3, ink);
+                    DrawBorder(pixels, Width * 0.5f - 82, 126, 164, 38, 3, ink);
                     DrawBorder(
                         pixels,
-                        Width * 0.5f - 75,
-                        131,
-                        150,
-                        30,
+                        Width * 0.5f - 79,
+                        129,
+                        158,
+                        32,
                         2,
-                        new Color(0.32f, 0.95f, 0.58f)
+                        new Color(0.32f, 0.96f, 0.60f)
                     );
                 }
             }
             else
             {
-                FillRect(pixels, 88, 44, Width - 176, 50, darkAccent);
-                DrawBorder(pixels, 88, 44, Width - 176, 50, 4, ink);
-                DrawBorder(pixels, 92, 48, Width - 168, 42, 2, gold);
+                DrawStatShield(pixels, 88, 44, Width - 176, 52, darkAccent, accent, goldHi, ink);
             }
 
-            // Inscryption-inspired Cost Medallion in TOP-RIGHT corner (Cristalli di Realtà — NOT blood!).
-            DrawCostMedallion(pixels, card, cost, ink, gold);
+            // Faceted Reality Crystal Cost Medallion in TOP-RIGHT corner.
+            DrawCostMedallion(pixels, card, cost, ink, gold, goldHi);
 
             tex.SetPixels32(pixels);
             tex.Apply(true, false);
@@ -229,71 +248,134 @@ namespace Realities.Unity.Visuals
             return tex;
         }
 
+        private static void DrawStatShield(
+            Color32[] pixels,
+            int x,
+            int y,
+            int w,
+            int h,
+            Color baseColor,
+            Color hiColor,
+            Color trimColor,
+            Color ink
+        )
+        {
+            FillRect(pixels, x, y, w, h, baseColor);
+            FillRect(pixels, x + 4, y + h - 16, w - 8, 12, hiColor);
+            DrawBorder(pixels, x, y, w, h, 4, ink);
+            DrawBorder(pixels, x + 4, y + 4, w - 8, h - 8, 2, trimColor);
+        }
+
+        private static void DrawCornerRivet(
+            Color32[] pixels,
+            float cx,
+            float cy,
+            Color ink,
+            Color gold,
+            Color goldHi
+        )
+        {
+            DrawFilledCircle(pixels, cx, cy, 7.2f, ink);
+            DrawFilledCircle(pixels, cx, cy, 5.2f, gold);
+            DrawFilledCircle(pixels, cx - 1.5f, cy + 1.5f, 2.0f, goldHi);
+        }
+
         private static void DrawCostMedallion(
             Color32[] pixels,
             CardDefinition card,
             int cost,
             Color ink,
-            Color gold
+            Color gold,
+            Color goldHi
         )
         {
             var medY = Height - 64f;
             if (card.CardType != CardType.Character)
             {
                 var cx = Width - 64f;
-                DrawFilledCircle(pixels, cx, medY, 34f, ink);
-                DrawFilledCircle(pixels, cx, medY, 29f, new Color(0.28f, 0.14f, 0.42f));
-                DrawDiamond(pixels, cx, medY, 15f, 22f, new Color(0.86f, 0.58f, 1.0f));
-                DrawDiamond(pixels, cx, medY, 8f, 12f, Color.white);
+                DrawFilledCircle(pixels, cx, medY, 35f, ink);
+                DrawFilledCircle(pixels, cx, medY, 30f, new Color(0.28f, 0.14f, 0.44f));
+                DrawDiamond(pixels, cx, medY, 16f, 23f, goldHi);
+                DrawDiamond(pixels, cx, medY, 12f, 18f, new Color(0.84f, 0.50f, 1.0f));
+                DrawDiamond(pixels, cx - 2f, medY + 5f, 4.5f, 7f, Color.white);
                 return;
             }
 
             if (card.IsTransformForm)
             {
                 var cx = Width - 64f;
-                DrawFilledCircle(pixels, cx, medY, 35f, ink);
-                DrawFilledCircle(pixels, cx, medY, 30f, new Color(0.06f, 0.34f, 0.22f));
-                DrawFilledCircle(pixels, cx, medY, 22f, new Color(0.32f, 0.96f, 0.58f));
-                DrawFilledCircle(pixels, cx, medY, 14f, new Color(0.06f, 0.34f, 0.22f));
-                DrawDiamond(pixels, cx, medY, 8f, 11f, new Color(1.0f, 0.96f, 0.72f));
+                DrawFilledCircle(pixels, cx, medY, 36f, ink);
+                DrawFilledCircle(pixels, cx, medY, 31f, new Color(0.06f, 0.34f, 0.22f));
+                DrawFilledCircle(pixels, cx, medY, 23f, new Color(0.32f, 0.96f, 0.58f));
+                DrawFilledCircle(pixels, cx, medY, 15f, new Color(0.06f, 0.34f, 0.22f));
+                DrawDiamond(pixels, cx, medY, 9f, 12f, goldHi);
                 return;
             }
 
             if (cost <= 0)
             {
-                // Hollow silver crystal outline -> Base card (0 Cristalli required).
                 var cx = Width - 64f;
-                DrawFilledCircle(pixels, cx, medY, 30f, ink);
-                DrawFilledCircle(pixels, cx, medY, 25f, new Color(0.18f, 0.20f, 0.24f));
-                DrawDiamond(pixels, cx, medY, 13f, 19f, new Color(0.76f, 0.80f, 0.86f));
-                DrawDiamond(pixels, cx, medY, 8f, 13f, new Color(0.18f, 0.20f, 0.24f));
+                DrawFilledCircle(pixels, cx, medY, 31f, ink);
+                DrawFilledCircle(pixels, cx, medY, 26f, new Color(0.18f, 0.20f, 0.26f));
+                DrawDiamond(pixels, cx, medY, 14f, 20f, new Color(0.80f, 0.84f, 0.90f));
+                DrawDiamond(pixels, cx, medY, 8f, 13f, new Color(0.18f, 0.20f, 0.26f));
             }
             else if (cost == 1)
             {
-                // Single glowing emerald-gold Reality Crystal (offer 1 ally).
                 var cx = Width - 64f;
-                DrawFilledCircle(pixels, cx, medY, 34f, ink);
-                DrawFilledCircle(pixels, cx, medY, 29f, new Color(0.10f, 0.14f, 0.20f));
-                DrawDiamond(pixels, cx, medY, 16f, 24f, gold);
-                DrawDiamond(pixels, cx, medY, 11f, 18f, new Color(0.28f, 0.94f, 0.62f));
-                DrawDiamond(pixels, cx - 2f, medY + 5f, 4f, 7f, Color.white);
+                DrawFilledCircle(pixels, cx, medY, 35f, ink);
+                DrawFilledCircle(pixels, cx, medY, 30f, new Color(0.08f, 0.14f, 0.20f));
+                DrawDiamond(pixels, cx, medY, 17f, 25f, gold);
+                DrawDiamond(pixels, cx, medY, 12f, 19f, new Color(0.24f, 0.96f, 0.64f));
+                DrawDiamond(pixels, cx - 2.5f, medY + 5f, 4.5f, 7.5f, Color.white);
             }
             else
             {
-                // Two glowing crimson-gold Reality Crystals (offer 2 allies).
-                var pillX = Width - 122;
+                var pillX = Width - 124;
                 var pillY = Height - 98;
-                FillRect(pixels, pillX, pillY, 96, 68, ink);
-                FillRect(pixels, pillX + 4, pillY + 4, 88, 60, new Color(0.16f, 0.10f, 0.12f));
-                DrawBorder(pixels, pillX + 4, pillY + 4, 88, 60, 2, gold);
+                FillRect(pixels, pillX, pillY, 98, 68, ink);
+                FillRect(pixels, pillX + 4, pillY + 4, 90, 60, new Color(0.16f, 0.09f, 0.12f));
+                DrawBorder(pixels, pillX + 4, pillY + 4, 90, 60, 2, gold);
 
-                float[] offsets = { -19f, 19f };
+                float[] offsets = { -20f, 20f };
                 for (var i = 0; i < offsets.Length; i++)
                 {
-                    var cx = Width - 74f + offsets[i];
-                    DrawDiamond(pixels, cx, medY, 15f, 23f, gold);
-                    DrawDiamond(pixels, cx, medY, 10f, 17f, new Color(0.96f, 0.30f, 0.24f));
-                    DrawDiamond(pixels, cx - 2f, medY + 5f, 3.5f, 6f, Color.white);
+                    var cx = Width - 75f + offsets[i];
+                    DrawDiamond(pixels, cx, medY, 16f, 24f, gold);
+                    DrawDiamond(pixels, cx, medY, 11f, 18f, new Color(0.98f, 0.30f, 0.22f));
+                    DrawDiamond(pixels, cx - 2.5f, medY + 5f, 4f, 6.5f, Color.white);
+                }
+            }
+        }
+
+        private static void ApplySoftEdgeVignette(Color32[] pixels, float strength, Color tint)
+        {
+            var invW = 1f / Width;
+            var invH = 1f / Height;
+            for (var py = 0; py < Height; py++)
+            {
+                var ny = py * invH * 2f - 1f;
+                var row = py * Width;
+                for (var px = 0; px < Width; px++)
+                {
+                    var nx = px * invW * 2f - 1f;
+                    var dist = Mathf.Sqrt(nx * nx + ny * ny);
+                    var v = Mathf.Clamp01((dist - 0.72f) / 0.70f) * strength;
+                    if (v <= 0.001f)
+                    {
+                        continue;
+                    }
+
+                    var c = pixels[row + px];
+                    var r = Mathf.Lerp(c.r / 255f, tint.r, v);
+                    var g = Mathf.Lerp(c.g / 255f, tint.g, v);
+                    var b = Mathf.Lerp(c.b / 255f, tint.b, v);
+                    pixels[row + px] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(r * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(g * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(b * 255f), 0, 255),
+                        255
+                    );
                 }
             }
         }
@@ -376,7 +458,7 @@ namespace Realities.Unity.Visuals
             var tex = new Texture2D(Width, Height, TextureFormat.RGBA32, true);
             tex.filterMode = FilterMode.Trilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.anisoLevel = 4;
+            tex.anisoLevel = 8;
             return tex;
         }
 

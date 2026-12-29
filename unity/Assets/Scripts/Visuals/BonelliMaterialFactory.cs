@@ -78,7 +78,7 @@ namespace Realities.Unity.Visuals
 
             tex.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             tex.filterMode = trilinear ? FilterMode.Trilinear : FilterMode.Bilinear;
-            tex.anisoLevel = 4;
+            tex.anisoLevel = 8;
             return tex;
         }
 
@@ -86,7 +86,7 @@ namespace Realities.Unity.Visuals
         {
             if (_woodTexture == null)
             {
-                _woodTexture = LoadStreamingTexture("Textures/env_wood_grain.png", true, false)
+                _woodTexture = LoadStreamingTexture("Textures/env_wood_grain.png", true, true)
                     ?? CreateFallbackNoiseTexture(new Color(0.26f, 0.17f, 0.11f), 0.08f, 11);
             }
 
@@ -97,7 +97,7 @@ namespace Realities.Unity.Visuals
         {
             if (_plasterTexture == null)
             {
-                _plasterTexture = LoadStreamingTexture("Textures/env_plaster_wall.png", true, false)
+                _plasterTexture = LoadStreamingTexture("Textures/env_plaster_wall.png", true, true)
                     ?? CreateFallbackNoiseTexture(new Color(0.30f, 0.25f, 0.22f), 0.06f, 23);
             }
 
@@ -108,7 +108,7 @@ namespace Realities.Unity.Visuals
         {
             if (_feltTexture == null)
             {
-                _feltTexture = LoadStreamingTexture("Textures/env_playmat_felt.png", true, false)
+                _feltTexture = LoadStreamingTexture("Textures/env_playmat_felt.png", true, true)
                     ?? CreateFallbackNoiseTexture(new Color(0.11f, 0.20f, 0.22f), 0.04f, 37);
             }
 
@@ -119,7 +119,8 @@ namespace Realities.Unity.Visuals
             Color baseColor,
             float outlineWidth = 0.004f,
             float hatchStrength = 0.18f,
-            Color? emission = null
+            Color? emission = null,
+            float specSmoothness = 0.32f
         )
         {
             var shader = GetToonShader();
@@ -127,12 +128,13 @@ namespace Realities.Unity.Visuals
             {
                 var mat = new Material(shader);
                 mat.SetColor("_BaseColor", baseColor);
-                mat.SetColor("_MidColor", new Color(0.70f, 0.67f, 0.70f, 1f));
-                mat.SetColor("_ShadowColor", new Color(0.19f, 0.19f, 0.25f, 1f));
+                mat.SetColor("_MidColor", new Color(0.68f, 0.65f, 0.70f, 1f));
+                mat.SetColor("_ShadowColor", new Color(0.17f, 0.18f, 0.26f, 1f));
                 mat.SetColor("_OutlineColor", InkBlack);
                 mat.SetFloat("_OutlineWidth", Mathf.Max(0f, outlineWidth));
                 mat.SetFloat("_HatchStrength", Mathf.Clamp01(hatchStrength));
                 mat.SetFloat("_HatchScale", 8.5f);
+                mat.SetFloat("_SpecSmoothness", Mathf.Clamp(specSmoothness, 0.05f, 1f));
                 if (emission.HasValue)
                 {
                     mat.SetColor("_EmissionColor", emission.Value);
@@ -166,10 +168,17 @@ namespace Realities.Unity.Visuals
             Vector2 tiling,
             float outlineWidth = 0.003f,
             float hatchStrength = 0.14f,
-            Color? emission = null
+            Color? emission = null,
+            float specSmoothness = 0.28f
         )
         {
-            var mat = CreateInkedMaterial(tint, outlineWidth, hatchStrength, emission);
+            var mat = CreateInkedMaterial(
+                tint,
+                outlineWidth,
+                hatchStrength,
+                emission,
+                specSmoothness
+            );
             if (texture != null)
             {
                 if (mat.HasProperty("_BaseMap"))
@@ -189,6 +198,21 @@ namespace Realities.Unity.Visuals
 
         public static Material CreateCardFaceMaterial(Texture2D texture)
         {
+            // URP Lit with subtle self-illumination keeps cards vividly legible while catching warm lamp sheen.
+            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (lit != null && lit.isSupported)
+            {
+                var mat = new Material(lit);
+                mat.SetTexture("_BaseMap", texture);
+                mat.SetColor("_BaseColor", Color.white);
+                mat.SetFloat("_Smoothness", 0.42f);
+                mat.SetFloat("_Metallic", 0.04f);
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", texture);
+                mat.SetColor("_EmissionColor", new Color(0.56f, 0.54f, 0.52f, 1f));
+                return mat;
+            }
+
             var unlit = Shader.Find("Universal Render Pipeline/Unlit");
             if (unlit != null && unlit.isSupported)
             {
@@ -209,6 +233,27 @@ namespace Realities.Unity.Visuals
             }
 
             return fallback;
+        }
+
+        public static Material CreateTranslucentBeamMaterial(Color color)
+        {
+            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            if (unlit != null && unlit.isSupported)
+            {
+                var mat = new Material(unlit);
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetFloat("_ZWrite", 0f);
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                mat.SetColor("_BaseColor", color);
+                return mat;
+            }
+
+            return CreateEmissiveMaterial(color, 1.0f);
         }
 
         public static Material CreateEmissiveMaterial(Color color, float intensity = 1.6f)
@@ -233,7 +278,7 @@ namespace Realities.Unity.Visuals
                 case "vanguard_prime":
                     return new Color(0.24f, 0.56f, 0.96f, 1f);
                 case "noir_citadel":
-                    return new Color(0.36f, 0.42f, 0.54f, 1f);
+                    return new Color(0.42f, 0.49f, 0.64f, 1f);
                 case "toon_rift":
                     return new Color(0.96f, 0.68f, 0.16f, 1f);
                 case "abyssal_forge":

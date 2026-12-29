@@ -1,3 +1,4 @@
+#nullable enable
 using Realities.Core.Duel;
 
 namespace Realities.Core.Events

@@ -41,6 +41,10 @@ namespace Realities.Unity.Duel
         private CardInstance _hoveredCard;
         private BoardTile3DView _hoveredTile;
         private BattlePosition _summonPosition = BattlePosition.FaceUpAttack;
+        private Vector3 _bellBaseLocalPos;
+        private bool _bellBaseCaptured;
+        private float _bellBounceTimer;
+        private bool _modalWasOpenLastFrame;
 
         public CardInstance SelectedHandCard
         {
@@ -100,6 +104,39 @@ namespace Realities.Unity.Duel
                 _summonPosition == BattlePosition.FaceUpAttack
                     ? BattlePosition.FaceDownDefense
                     : BattlePosition.FaceUpAttack;
+        }
+
+        public void SelectHandCardByIndex(int index)
+        {
+            if (_boundEngine == null || index < 0)
+            {
+                return;
+            }
+
+            var hand = _boundEngine.GetBoard(PlayerId.PlayerOne).Hand;
+            if (index >= hand.Count)
+            {
+                return;
+            }
+
+            HandleHandCardClicked(hand[index]);
+            RefreshHighlights();
+        }
+
+        public void TriggerBellBounce()
+        {
+            if (_hideout == null || _hideout.BellObject == null)
+            {
+                return;
+            }
+
+            if (!_bellBaseCaptured)
+            {
+                _bellBaseLocalPos = _hideout.BellObject.transform.localPosition;
+                _bellBaseCaptured = true;
+            }
+
+            _bellBounceTimer = 0.22f;
         }
 
         private void OnDestroy()
@@ -288,20 +325,98 @@ namespace Realities.Unity.Duel
             }
 
             UpdateHandCardTransforms();
+            UpdateBellBounce();
 
-            if (
-                !_cameraController.IsSeated
-                || _cameraController.IsTransitioning
-                || (_hud != null && _hud.IsModalOpen)
-            )
+            var modalOpen = _hud != null && _hud.IsModalOpen;
+            var blockEscapeThisFrame = modalOpen || _modalWasOpenLastFrame;
+            _modalWasOpenLastFrame = modalOpen;
+
+            if (!_cameraController.IsSeated || _cameraController.IsTransitioning || modalOpen)
             {
                 _hoveredCard = null;
                 _hoveredTile = null;
                 return;
             }
 
+            HandleSeatedHotkeys(blockEscapeThisFrame);
             HandlePointerRaycast();
             RefreshHighlights();
+        }
+
+        private void UpdateBellBounce()
+        {
+            if (_bellBounceTimer <= 0f || _hideout == null || _hideout.BellObject == null)
+            {
+                return;
+            }
+
+            _bellBounceTimer -= Time.deltaTime;
+            var progress = 1f - Mathf.Clamp01(_bellBounceTimer / 0.22f);
+            var dip = -Mathf.Sin(progress * Mathf.PI) * 0.016f;
+            _hideout.BellObject.transform.localPosition =
+                _bellBaseLocalPos + new Vector3(0f, dip, 0f);
+            if (_bellBounceTimer <= 0f)
+            {
+                _hideout.BellObject.transform.localPosition = _bellBaseLocalPos;
+            }
+        }
+
+        private void HandleSeatedHotkeys(bool blockEscapeThisFrame)
+        {
+            if (!blockEscapeThisFrame && RealitiesInput.WasEscapePressed())
+            {
+                if (
+                    _selectedHandCard != null
+                    || _selectedFieldSlot.HasValue
+                    || _selectedTributes.Count > 0
+                )
+                {
+                    ClearSelection();
+                }
+            }
+
+            if (RealitiesInput.WasTogglePositionKeyPressed() && _selectedHandCard != null)
+            {
+                ToggleSummonPosition();
+            }
+
+            if (
+                _boundEngine.Status != DuelStatus.InProgress
+                || _boundEngine.ActivePlayer != PlayerId.PlayerOne
+                || _session.IsAiTurnRunning
+            )
+            {
+                return;
+            }
+
+            if (_boundEngine.CurrentPhase == DuelPhase.Main)
+            {
+                var handIdx = RealitiesInput.GetPressedHandCardNumber();
+                if (handIdx >= 0)
+                {
+                    SelectHandCardByIndex(handIdx);
+                }
+            }
+
+            if (RealitiesInput.WasPrimaryActionKeyPressed())
+            {
+                if (_boundEngine.CurrentPhase == DuelPhase.Draw)
+                {
+                    _session.DrawCard();
+                }
+                else if (_boundEngine.CurrentPhase == DuelPhase.Battle)
+                {
+                    var active = _boundEngine.GetBoard(PlayerId.PlayerOne).ActiveCharacter;
+                    if (
+                        active != null
+                        && active.Position == BattlePosition.FaceUpAttack
+                        && !active.HasAttackedThisTurn
+                    )
+                    {
+                        _session.DeclareAttack();
+                    }
+                }
+            }
         }
 
         private void HandlePointerRaycast()
@@ -309,66 +424,111 @@ namespace Realities.Unity.Duel
             _hoveredCard = null;
             _hoveredTile = null;
 
+            var mousePos = RealitiesInput.GetMousePosition();
+            if (_hud != null && _hud.IsPointerOverUi(mousePos))
+            {
+                return;
+            }
+
             var cam = _cameraController.ActiveCamera;
             if (cam == null)
             {
                 return;
             }
 
-            var ray = cam.ScreenPointToRay(RealitiesInput.GetMousePosition());
-            if (!Physics.Raycast(ray, out var hit, 12f))
-            {
-                return;
-            }
+            var ray = cam.ScreenPointToRay(mousePos);
+            Card3DView hitCard = null;
+            BoardTile3DView hitTile = null;
 
-            var hitCard = hit.collider.GetComponentInParent<Card3DView>();
-            if (hitCard != null)
+            if (Physics.Raycast(ray, out var hit, 12f))
             {
-                _hoveredCard = hitCard.Card;
-            }
-
-            var hitTile = hit.collider.GetComponentInParent<BoardTile3DView>();
-            if (hitTile != null)
-            {
-                _hoveredTile = hitTile;
-            }
-
-            if (!RealitiesInput.WasLeftMousePressedThisFrame())
-            {
-                return;
-            }
-
-            if (hit.collider.GetComponentInParent<TableBellInteractable>() != null)
-            {
-                HandleBellClicked();
-                return;
-            }
-
-            var hitDeck = hit.collider.GetComponentInParent<DuelTableDeckInteractable>();
-            if (hitDeck != null && hitDeck.Owner == PlayerId.PlayerOne)
-            {
-                if (_boundEngine.CurrentPhase == DuelPhase.Draw)
+                hitCard = hit.collider.GetComponentInParent<Card3DView>();
+                if (hitCard != null)
                 {
-                    _session.DrawCard();
+                    _hoveredCard = hitCard.Card;
+                }
+
+                hitTile = hit.collider.GetComponentInParent<BoardTile3DView>();
+                if (hitTile != null)
+                {
+                    _hoveredTile = hitTile;
+                }
+
+                if (RealitiesInput.WasRightMousePressedThisFrame())
+                {
+                    HandleRightClick(hitCard);
+                    return;
+                }
+
+                if (!RealitiesInput.WasLeftMousePressedThisFrame())
+                {
+                    return;
+                }
+
+                if (hit.collider.GetComponentInParent<TableBellInteractable>() != null)
+                {
+                    HandleBellClicked();
+                    return;
+                }
+
+                var hitDeck = hit.collider.GetComponentInParent<DuelTableDeckInteractable>();
+                if (hitDeck != null && hitDeck.Owner == PlayerId.PlayerOne)
+                {
+                    if (_boundEngine.CurrentPhase == DuelPhase.Draw)
+                    {
+                        _session.DrawCard();
+                    }
+
+                    return;
+                }
+
+                if (hitCard != null && hitCard.IsInHand && hitCard.Card.Owner == PlayerId.PlayerOne)
+                {
+                    HandleHandCardClicked(hitCard.Card);
+                    return;
+                }
+
+                if (hitTile != null)
+                {
+                    HandleTileClicked(hitTile);
+                }
+            }
+            else if (RealitiesInput.WasRightMousePressedThisFrame())
+            {
+                HandleRightClick(null);
+            }
+        }
+
+        private void HandleRightClick(Card3DView hitCard)
+        {
+            if (_selectedHandCard != null)
+            {
+                if (
+                    hitCard != null
+                    && hitCard.IsInHand
+                    && hitCard.Card.InstanceId == _selectedHandCard.InstanceId
+                )
+                {
+                    ToggleSummonPosition();
+                }
+                else
+                {
+                    ClearSelection();
                 }
 
                 return;
             }
 
-            if (hitCard != null && hitCard.IsInHand && hitCard.Card.Owner == PlayerId.PlayerOne)
+            if (_selectedFieldSlot.HasValue)
             {
-                HandleHandCardClicked(hitCard.Card);
-                return;
-            }
-
-            if (hitTile != null)
-            {
-                HandleTileClicked(hitTile);
+                ClearSelection();
             }
         }
 
         private void HandleBellClicked()
         {
+            TriggerBellBounce();
+
             if (_boundEngine.Status != DuelStatus.InProgress || _session.IsAiTurnRunning)
             {
                 return;
@@ -579,6 +739,14 @@ namespace Realities.Unity.Duel
                             color
                         );
                         _pendingTributeWorldPositions.Clear();
+                        if (_hud != null)
+                        {
+                            _hud.ShowSplashToast(
+                                "EVOCAZIONE CRISTALLO!",
+                                cardDef.Name + " (" + summoned.TributesPaid + " Cristalli)",
+                                color
+                            );
+                        }
                     }
                     else
                     {
@@ -587,6 +755,10 @@ namespace Realities.Unity.Duel
                             color,
                             cardDef.Level >= 5
                         );
+                        if (_hud != null && cardDef.Level >= 5)
+                        {
+                            _hud.ShowSplashToast("EVOCAZIONE!", cardDef.Name, color);
+                        }
                     }
                 }
             }
@@ -600,6 +772,11 @@ namespace Realities.Unity.Duel
                         transformed.NewCardId == "tr_leo_pyro"
                             ? new Color(1.0f, 0.48f, 0.16f)
                             : new Color(0.24f, 0.96f, 0.62f);
+
+                    if (_hud != null)
+                    {
+                        _hud.ShowSplashToast("ANELLO PRISMATICO!", newDef.Name, energyColor);
+                    }
 
                     _animator.PlayTransformAnimation(
                         view,
@@ -635,7 +812,22 @@ namespace Realities.Unity.Duel
                     && _cardViews.TryGetValue(drawn.CardInstanceId, out var view)
                 )
                 {
-                    var handPos = ComputeHandTargetPosition(0, 1, out var handRot);
+                    var hand = _boundEngine.GetBoard(PlayerId.PlayerOne).Hand;
+                    var idx = Mathf.Max(0, hand.Count - 1);
+                    for (var i = 0; i < hand.Count; i++)
+                    {
+                        if (hand[i].InstanceId == drawn.CardInstanceId)
+                        {
+                            idx = i;
+                            break;
+                        }
+                    }
+
+                    var handPos = ComputeHandTargetPosition(
+                        idx,
+                        Mathf.Max(1, hand.Count),
+                        out var handRot
+                    );
                     _animator.PlayDrawArc(
                         view,
                         _playerDeckStack.transform.position + Vector3.up * 0.06f,
@@ -657,6 +849,17 @@ namespace Realities.Unity.Duel
                                 : new Vector3(0f, 1.1f, -0.95f)
                         )
                         : targetTile.GetCardAnchorPosition();
+                    if (_hud != null && attack.IsDirectAttack)
+                    {
+                        _hud.ShowSplashToast(
+                            "ATTACCO DIRETTO!",
+                            attack.AttackerPlayer == PlayerId.PlayerOne
+                                ? "Colpo ai Life Points avversari!"
+                                : "L'avversario colpisce i tuoi LP!",
+                            new Color(0.95f, 0.28f, 0.22f)
+                        );
+                    }
+
                     _animator.PlayAttackSequence(
                         attackerView,
                         targetPos,
@@ -665,9 +868,20 @@ namespace Realities.Unity.Duel
                     );
                 }
             }
+            else if (duelEvent is TerrainComboUpdatedEvent comboEvent)
+            {
+                SyncFullBoard(true);
+                if (comboEvent.HasResonance && _hud != null)
+                {
+                    _hud.ShowSplashToast(
+                        "RISONANZA!",
+                        "+" + comboEvent.TerrainAttackBonus + " ATK sul campo!",
+                        new Color(0.98f, 0.80f, 0.24f)
+                    );
+                }
+            }
             else if (
-                duelEvent is TerrainComboUpdatedEvent
-                || duelEvent is StatsModifiedEvent
+                duelEvent is StatsModifiedEvent
                 || duelEvent is CharacterPromotedEvent
                 || duelEvent is ActiveSwitchedEvent
                 || duelEvent is PositionChangedEvent
@@ -891,8 +1105,8 @@ namespace Realities.Unity.Duel
 
             var basePos =
                 cam.transform.position
-                + cam.transform.forward * 0.78f
-                - cam.transform.up * 0.258f
+                + cam.transform.forward * 0.75f
+                - cam.transform.up * 0.205f
                 + cam.transform.right * (centerOffset * spacing)
                 + cam.transform.up * arcDip;
 

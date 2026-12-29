@@ -1,30 +1,115 @@
+using System;
+using System.Collections.Generic;
 using Realities.Core.Cards;
 using Realities.Core.Duel;
 using Realities.Unity.InputHandling;
 using Realities.Unity.Visuals;
 using Realities.Unity.World;
 using UnityEngine;
+using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
 
 namespace Realities.Unity.Duel
 {
     public sealed class DuelTableHud : MonoBehaviour
     {
+        private const float StartingLifePoints = 4000f;
+
         private DuelSessionController _session;
         private DuelTable3DController _table;
         private HideoutCameraAndPlayerController _cameraController;
-        private bool _showLog;
-        private bool _showRules;
-        private int _rulesTab;
-        private Vector2 _logScroll;
-        private Vector2 _rulesScroll;
 
-        private GUIStyle _panelStyle;
-        private GUIStyle _parchmentStyle;
-        private GUIStyle _titleStyle;
-        private GUIStyle _headingStyle;
-        private GUIStyle _bodyStyle;
-        private GUIStyle _buttonStyle;
-        private GUIStyle _activeTabStyle;
+        private PanelSettings _panelSettings;
+#if UNITY_6000_5_OR_NEWER
+        private PanelRenderer _panelRenderer;
+        private int _uiVersion = -1;
+#else
+        private UIDocument _uiDocument;
+#endif
+        private VisualElement _root;
+
+        // Top-level state layers
+        private VisualElement _seatedLayer;
+        private VisualElement _exploreOverlay;
+        private VisualElement _rulesBackdrop;
+        private VisualElement _endgameBackdrop;
+        private VisualElement _inputWarningWrap;
+        private VisualElement _splashWrap;
+        private VisualElement _splashToast;
+
+        // Scoreboard elements
+        private Label _playerLpLabel;
+        private VisualElement _playerLpFill;
+        private Label _playerDeckPill;
+        private Label _playerGravePill;
+        private Label _playerSummonPill;
+
+        private Label _enemyLpLabel;
+        private VisualElement _enemyLpFill;
+        private Label _enemyDeckPill;
+        private Label _enemyGravePill;
+
+        private Label _turnBadge;
+        private Button _phaseDrawBtn;
+        private Button _phaseMainBtn;
+        private Button _phaseBattleBtn;
+        private Button _phaseEndBtn;
+
+        private Label _statusBanner;
+        private Label _splashTitle;
+        private Label _splashSubtitle;
+
+        // Inspector elements
+        private VisualElement _inspectorPanel;
+        private VisualElement _inspectorArtFrame;
+        private VisualElement _inspectorArtImage;
+        private Label _inspectorName;
+        private Label _inspectorUniverse;
+        private Label _inspectorCostPill;
+        private VisualElement _inspectorStatsRow;
+        private Label _inspectorAtkValue;
+        private Label _inspectorDefValue;
+        private Label _inspectorBonusTag;
+        private Label _inspectorDesc;
+        private Label _inspectorHint;
+
+        // Contextual strip + bottom dock
+        private VisualElement _actionStripWrap;
+        private VisualElement _actionStrip;
+        private VisualElement _bottomDockCenter;
+
+        // Log drawer
+        private VisualElement _logDrawer;
+        private ScrollView _logScroll;
+
+        // Rules modal
+        private readonly List<Button> _rulesTabButtons = new List<Button>();
+        private ScrollView _rulesScroll;
+
+        // Exploration
+        private VisualElement _reticle;
+        private Label _exploreHint;
+        private Button _exploreSitBtn;
+
+        // Endgame
+        private Label _endgameTitle;
+        private Label _endgameReason;
+        private Label _endgameScore;
+
+        // Cached reactive state (prevents per-frame rebuilds / GC churn)
+        private bool _showRules;
+        private bool _showLog;
+        private int _rulesTab;
+        private float _displayedPlayerLp = StartingLifePoints;
+        private float _displayedEnemyLp = StartingLifePoints;
+        private float _splashTimer;
+        private string _lastActionSignature = string.Empty;
+        private string _lastDockSignature = string.Empty;
+        private string _lastInspectedKey = string.Empty;
+        private int _lastLogCount = -1;
+        private string _lastStatusText = string.Empty;
+        private int _lastRulesTabRendered = -1;
+        private Texture2D _lastCardArtTex;
 
         public bool IsModalOpen
         {
@@ -40,300 +125,586 @@ namespace Realities.Unity.Duel
             _session = session;
             _table = table;
             _cameraController = cameraController;
+            EnsurePanelMounted();
+        }
+
+        public bool IsPointerOverUi(Vector2 screenPosBottomLeft)
+        {
+            if (_showRules)
+            {
+                return true;
+            }
+
+            if (_root == null || _root.panel == null)
+            {
+                return false;
+            }
+
+            var topLeft = new Vector2(screenPosBottomLeft.x, Screen.height - screenPosBottomLeft.y);
+            var panelPos = RuntimePanelUtils.ScreenToPanel(_root.panel, topLeft);
+            var picked = _root.panel.Pick(panelPos);
+            return picked != null && picked != _root && picked != _root.panel.visualTree;
+        }
+
+        public void ShowSplashToast(string title, string subtitle, Color accentColor)
+        {
+            if (_splashToast == null || _splashTitle == null || _splashSubtitle == null)
+            {
+                return;
+            }
+
+            _splashTitle.text = title;
+            _splashSubtitle.text = subtitle;
+            _splashToast.style.borderLeftColor = accentColor;
+            _splashToast.style.borderTopColor = accentColor;
+            _splashToast.style.scale = new Scale(new Vector3(1.06f, 1.06f, 1f));
+            _splashWrap.style.display = DisplayStyle.Flex;
+            _splashTimer = 1.65f;
+        }
+
+        private void EnsurePanelMounted()
+        {
+            if (_panelSettings == null)
+            {
+                _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+                _panelSettings.name = "RealitiesHudPanelSettings";
+                _panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                _panelSettings.referenceResolution = new Vector2Int(1920, 1080);
+                _panelSettings.match = 0.5f;
+                _panelSettings.sortingOrder = 10;
+
+                var theme = Resources.Load<ThemeStyleSheet>("UI/RealitiesTheme");
+                if (theme != null)
+                {
+                    _panelSettings.themeStyleSheet = theme;
+                }
+            }
+
+#if UNITY_6000_5_OR_NEWER
+            if (_panelRenderer == null)
+            {
+                _panelRenderer = GetComponent<PanelRenderer>();
+                if (_panelRenderer == null)
+                {
+                    _panelRenderer = gameObject.AddComponent<PanelRenderer>();
+                }
+
+                _panelRenderer.panelSettings = _panelSettings;
+                _panelRenderer.RegisterUIReloadCallback(OnUIReload);
+            }
+#else
+            if (_uiDocument == null)
+            {
+                _uiDocument = GetComponent<UIDocument>();
+                if (_uiDocument == null)
+                {
+                    _uiDocument = gameObject.AddComponent<UIDocument>();
+                }
+
+                _uiDocument.panelSettings = _panelSettings;
+                BuildUiTree(_uiDocument.rootVisualElement);
+            }
+#endif
+        }
+
+#if UNITY_6000_5_OR_NEWER
+        private void OnUIReload(PanelRenderer renderer, VisualElement root, int version)
+        {
+            if (_uiVersion == version && _root == root)
+            {
+                return;
+            }
+
+            _uiVersion = version;
+            BuildUiTree(root);
+        }
+#endif
+
+        private void OnDestroy()
+        {
+#if UNITY_6000_5_OR_NEWER
+            if (_panelRenderer != null)
+            {
+                _panelRenderer.UnregisterUIReloadCallback(OnUIReload);
+            }
+#endif
+            if (_panelSettings != null)
+            {
+                Object.Destroy(_panelSettings);
+            }
         }
 
         private void Update()
         {
             if (RealitiesInput.WasRulesTogglePressed())
             {
-                _showRules = !_showRules;
+                ToggleRules();
             }
             else if (_showRules && RealitiesInput.WasEscapePressed())
             {
-                _showRules = false;
+                SetRulesVisible(false);
             }
-        }
 
-        private void OnGUI()
-        {
-            EnsureStyles();
-            if (_session == null || _session.Engine == null || _cameraController == null)
+            if (_root == null || _session == null || _session.Engine == null)
             {
                 return;
             }
 
-            if (!_cameraController.IsSeated)
+            if (_cameraController == null)
             {
-                DrawExplorationOverlay();
-                if (_showRules)
+                return;
+            }
+
+            UpdateSplashToast();
+            UpdateInputWarning();
+
+            var isSeated = _cameraController.IsSeated;
+            _seatedLayer.style.display = isSeated ? DisplayStyle.Flex : DisplayStyle.None;
+            _exploreOverlay.style.display = isSeated ? DisplayStyle.None : DisplayStyle.Flex;
+
+            if (!isSeated)
+            {
+                UpdateExplorationHud();
+            }
+            else
+            {
+                UpdateSeatedHud();
+            }
+
+            _rulesBackdrop.style.display = _showRules ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_showRules && _lastRulesTabRendered != _rulesTab)
+            {
+                RenderRulesTab(_rulesTab);
+            }
+        }
+
+        private void UpdateSplashToast()
+        {
+            if (_splashTimer > 0f)
+            {
+                _splashTimer -= Time.deltaTime;
+                if (_splashTimer < 1.5f)
                 {
-                    DrawRulesModal();
+                    _splashToast.style.scale = new Scale(Vector3.one);
                 }
 
-                return;
-            }
-
-            DrawSeatedOverlay();
-
-            if (_showRules)
-            {
-                DrawRulesModal();
+                if (_splashTimer <= 0f)
+                {
+                    _splashWrap.style.display = DisplayStyle.None;
+                }
             }
         }
 
-        private void DrawExplorationOverlay()
+        private void UpdateInputWarning()
         {
-            GUI.color = new Color(0.96f, 0.92f, 0.80f, 0.85f);
-            GUI.DrawTexture(
-                new Rect(Screen.width * 0.5f - 2.5f, Screen.height * 0.5f - 2.5f, 5f, 5f),
-                Texture2D.whiteTexture
-            );
-            GUI.color = Color.white;
-
-            var barWidth = Mathf.Min(760f, Screen.width - 32f);
-            var barRect = new Rect(
-                (Screen.width - barWidth) * 0.5f,
-                Screen.height - 62f,
-                barWidth,
-                46f
-            );
-            GUI.Box(barRect, GUIContent.none, _panelStyle);
-            var hint = _cameraController.IsNearTable
-                ? "COVO SEGRETO  |  WASD Muoviti · Mouse Guarda · [E] Siediti · [H] Regole · [Esc] Cursore"
-                : "COVO SEGRETO  |  WASD Muoviti · Mouse Guarda · Avvicinati al Tavolo · [Tab] Torna · [H] Regole";
-            GUI.Label(barRect, hint, _titleStyle);
+            _inputWarningWrap.style.display = RealitiesInput.IsInputBackendMismatchDetected
+                ? DisplayStyle.Flex
+                : DisplayStyle.None;
         }
 
-        private void DrawSeatedOverlay()
+        private void UpdateExplorationHud()
+        {
+            var near = _cameraController.IsNearTable;
+            var looking = _cameraController.IsLookingAtTable;
+            _reticle.EnableInClassList("reticle--active", looking || near);
+            _exploreHint.text = near
+                ? "WASD Cammina · Mouse Guarda (o Tasto Destro) · [E] Siediti · [Tab] Torna al Tavolo · [H] Regole"
+                : "WASD Cammina · Mouse Guarda (o Tasto Destro) · Avvicinati al Tavolo · [Tab] Torna · [H] Regole";
+            _exploreSitBtn.style.display = DisplayStyle.Flex;
+        }
+
+        private void UpdateSeatedHud()
         {
             var engine = _session.Engine;
             var p1 = engine.GetBoard(PlayerId.PlayerOne);
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
 
-            // Compact top bar (LP, Turn, Phase, Regole [H], Log, Nuovo).
-            var topRect = new Rect(14f, 12f, Screen.width - 28f, 46f);
-            GUILayout.BeginArea(topRect, _panelStyle);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(
-                "TU  " + p1.LifePoints + " LP  (Mazzo " + p1.Deck.Count + ")",
-                _titleStyle,
-                GUILayout.Width(240f)
+            var maxLp = Mathf.Max(StartingLifePoints, engine.Rules.StartingLifePoints);
+            _displayedPlayerLp = Mathf.Lerp(
+                _displayedPlayerLp,
+                p1.LifePoints,
+                Time.deltaTime * 10f
             );
-            GUILayout.FlexibleSpace();
-            GUILayout.Label(
-                "TURNO " + engine.TurnNumber + "  —  " + FormatPhaseHeader(engine.CurrentPhase),
-                _titleStyle
-            );
-            GUILayout.FlexibleSpace();
-            GUILayout.Label(
-                "AI  " + p2.LifePoints + " LP  (Mazzo " + p2.Deck.Count + ")",
-                _titleStyle,
-                GUILayout.Width(220f)
-            );
-            if (GUILayout.Button("Regole [H]", _buttonStyle, GUILayout.Width(96f)))
-            {
-                _showRules = !_showRules;
-            }
+            _displayedEnemyLp = Mathf.Lerp(_displayedEnemyLp, p2.LifePoints, Time.deltaTime * 10f);
 
-            if (GUILayout.Button("Log", _buttonStyle, GUILayout.Width(54f)))
-            {
-                _showLog = !_showLog;
-            }
+            var p1Pct = Mathf.Clamp01(_displayedPlayerLp / maxLp) * 100f;
+            var p2Pct = Mathf.Clamp01(_displayedEnemyLp / maxLp) * 100f;
 
-            if (GUILayout.Button("Nuovo", _buttonStyle, GUILayout.Width(68f)))
-            {
-                _session.StartNewDuel(engine.TurnNumber * 37 + 11);
-            }
+            _playerLpLabel.text = p1.LifePoints + " LP";
+            _playerLpLabel.EnableInClassList("lp-readout--danger", p1.LifePoints <= 1000);
+            _playerLpFill.style.width = new Length(p1Pct, LengthUnit.Percent);
+            _playerLpFill.EnableInClassList("lp-bar-fill--low", p1.LifePoints <= 1200);
+            _playerDeckPill.text = "MAZZO " + p1.Deck.Count;
+            _playerGravePill.text = "SCARTI " + p1.Graveyard.Count;
 
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
-
-            if (!string.IsNullOrEmpty(_session.LastStatusMessage))
-            {
-                var statusRect = new Rect((Screen.width - 740f) * 0.5f, 62f, 740f, 26f);
-                GUI.Label(statusRect, _session.LastStatusMessage, _titleStyle);
-            }
-
-            // Contextual Field Action / Prismatic Ring Transformation bar above bottom bar.
-            DrawFieldActionStrip(engine, p1);
-
-            // Bottom contextual turn action bar.
-            var botW = Mathf.Min(820f, Screen.width - 28f);
-            GUILayout.BeginArea(
-                new Rect((Screen.width - botW) * 0.5f, Screen.height - 54f, botW, 44f),
-                _panelStyle
-            );
-            GUILayout.BeginHorizontal();
-
-            if (GUILayout.Button("Alzati [S]", _buttonStyle, GUILayout.Width(100f)))
-            {
-                _cameraController.StandUp();
-            }
-
-            if (
+            var canSummonNow =
                 engine.Status == DuelStatus.InProgress
                 && engine.ActivePlayer == PlayerId.PlayerOne
-                && !_session.IsAiTurnRunning
-            )
+                && p1.NormalSummonsUsedThisTurn < engine.Rules.NormalSummonsPerTurn;
+            _playerSummonPill.text = canSummonNow ? "EVOC. PRONTA" : "EVOC. USATA";
+            _playerSummonPill.EnableInClassList("meta-pill--ready", canSummonNow);
+            _playerSummonPill.EnableInClassList("meta-pill--used", !canSummonNow);
+
+            _enemyLpLabel.text = p2.LifePoints + " LP";
+            _enemyLpLabel.EnableInClassList("lp-readout--danger", p2.LifePoints <= 1000);
+            _enemyLpFill.style.width = new Length(p2Pct, LengthUnit.Percent);
+            _enemyLpFill.EnableInClassList("lp-bar-fill--low", p2.LifePoints <= 1200);
+            _enemyDeckPill.text = "MAZZO " + p2.Deck.Count;
+            _enemyGravePill.text = "SCARTI " + p2.Graveyard.Count;
+
+            var isPlayerTurn =
+                engine.ActivePlayer == PlayerId.PlayerOne && !_session.IsAiTurnRunning;
+            _turnBadge.text =
+                "TURNO " + engine.TurnNumber + (isPlayerTurn ? " · TUO TURNO" : " · TURNO AI");
+            _turnBadge.EnableInClassList("turn-badge--ai", !isPlayerTurn);
+
+            UpdatePhaseStepStyle(_phaseDrawBtn, DuelPhase.Draw, engine.CurrentPhase);
+            UpdatePhaseStepStyle(_phaseMainBtn, DuelPhase.Main, engine.CurrentPhase);
+            UpdatePhaseStepStyle(_phaseBattleBtn, DuelPhase.Battle, engine.CurrentPhase);
+            UpdatePhaseStepStyle(_phaseEndBtn, DuelPhase.End, engine.CurrentPhase);
+
+            var statusText = _session.LastStatusMessage ?? string.Empty;
+            if (statusText != _lastStatusText)
             {
-                if (engine.CurrentPhase == DuelPhase.Draw)
-                {
-                    if (GUILayout.Button("Pesca Carta dal Mazzo", _buttonStyle))
-                    {
-                        _session.DrawCard();
-                    }
-                }
-                else if (engine.CurrentPhase == DuelPhase.Main)
-                {
-                    if (_table.SelectedHandCard != null)
-                    {
-                        var posText =
-                            _table.SummonPosition == BattlePosition.FaceUpAttack
-                                ? "Pos: ATTACCO"
-                                : "Pos: COPERTA";
-                        if (GUILayout.Button(posText, _buttonStyle, GUILayout.Width(128f)))
-                        {
-                            _table.ToggleSummonPosition();
-                        }
-
-                        if (GUILayout.Button("Annulla", _buttonStyle, GUILayout.Width(82f)))
-                        {
-                            _table.ClearSelection();
-                        }
-                    }
-
-                    if (
-                        !(engine.TurnNumber == 1 && engine.Rules.FirstPlayerSkipsBattle)
-                        && GUILayout.Button("Fase di Attacco", _buttonStyle)
-                    )
-                    {
-                        _session.EnterBattlePhase();
-                    }
-
-                    if (GUILayout.Button("Fine Turno", _buttonStyle))
-                    {
-                        _table.ClearSelection();
-                        _session.EndTurn();
-                    }
-                }
-                else if (engine.CurrentPhase == DuelPhase.Battle)
-                {
-                    var active = p1.ActiveCharacter;
-                    if (
-                        active != null
-                        && active.Position == BattlePosition.FaceUpAttack
-                        && !active.HasAttackedThisTurn
-                        && GUILayout.Button("Attacca!", _buttonStyle)
-                    )
-                    {
-                        _session.DeclareAttack();
-                    }
-
-                    if (GUILayout.Button("Fine Turno", _buttonStyle))
-                    {
-                        _table.ClearSelection();
-                        _session.EndTurn();
-                    }
-                }
-            }
-            else if (engine.Status == DuelStatus.Finished)
-            {
-                GUILayout.Label(_session.FormatDuelEnded(), _titleStyle);
-                if (GUILayout.Button("Gioca Ancora", _buttonStyle, GUILayout.Width(130f)))
-                {
-                    _session.StartNewDuel(engine.TurnNumber * 29 + 5);
-                }
-            }
-            else
-            {
-                GUILayout.Label("Turno Avversario AI...", _titleStyle);
+                _lastStatusText = statusText;
+                _statusBanner.text = statusText;
             }
 
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
+            _statusBanner.style.display = string.IsNullOrEmpty(statusText)
+                ? DisplayStyle.None
+                : DisplayStyle.Flex;
+            var needTribute =
+                _table != null
+                && _table.SelectedHandCard != null
+                && _table.SelectedHandCard.Definition.CardType == CardType.Character
+                && engine.Rules.GetRequiredTributes(_table.SelectedHandCard.Definition)
+                    > _table.SelectedTributes.Count;
+            _statusBanner.EnableInClassList("status-banner--ai", !isPlayerTurn);
+            _statusBanner.EnableInClassList("status-banner--tribute", isPlayerTurn && needTribute);
 
-            // High-res Zoomed Card Inspector panel on the left whenever hovering or selecting a card.
-            var inspected = GetInspectedCard(engine, p1, out var inspectedChar);
-            if (inspected != null)
+            UpdateCardInspector(engine, p1);
+            UpdateActionStrip(engine, p1);
+            UpdateBottomDock(engine, p1);
+
+            _logDrawer.style.display = _showLog ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_showLog && _session.RecentLog.Count != _lastLogCount)
             {
-                DrawZoomedCardInspector(inspected, inspectedChar, engine);
+                RebuildLogEntries();
             }
 
-            if (_showLog)
+            var isFinished = engine.Status == DuelStatus.Finished;
+            _endgameBackdrop.style.display = isFinished ? DisplayStyle.Flex : DisplayStyle.None;
+            if (isFinished)
             {
-                DrawLogDrawer();
-            }
-
-            if (engine.Status == DuelStatus.Finished)
-            {
-                var banner = new Rect(
-                    Screen.width * 0.5f - 230f,
-                    Screen.height * 0.5f - 62f,
-                    460f,
-                    124f
-                );
-                GUILayout.BeginArea(banner, _panelStyle);
-                GUILayout.FlexibleSpace();
-                GUILayout.Label(_session.FormatDuelEnded(), _titleStyle);
-                GUILayout.Space(8f);
-                if (GUILayout.Button("Nuova Partita", _buttonStyle, GUILayout.Height(36f)))
-                {
-                    _session.StartNewDuel(engine.TurnNumber * 43 + 17);
-                }
-
-                GUILayout.FlexibleSpace();
-                GUILayout.EndArea();
+                var won = engine.Winner == PlayerId.PlayerOne;
+                _endgameTitle.text = won ? "VITTORIA!" : "SCONFITTA";
+                _endgameTitle.EnableInClassList("endgame-title--defeat", !won);
+                _endgameReason.text = _session.FormatDuelEnded();
+                _endgameScore.text =
+                    "TU " + p1.LifePoints + " LP   —   AI " + p2.LifePoints + " LP";
             }
         }
 
-        private void DrawFieldActionStrip(DuelEngine engine, PlayerBoard p1)
+        private static void UpdatePhaseStepStyle(Button btn, DuelPhase step, DuelPhase current)
         {
-            if (
-                engine.Status != DuelStatus.InProgress
-                || engine.ActivePlayer != PlayerId.PlayerOne
-                || engine.CurrentPhase != DuelPhase.Main
-                || _session.IsAiTurnRunning
-                || _table.SelectedHandCard != null
-            )
+            btn.EnableInClassList("phase-step--active", current == step);
+            btn.EnableInClassList("phase-step--done", (int)step < (int)current);
+        }
+
+        private void UpdateCardInspector(DuelEngine engine, PlayerBoard p1)
+        {
+            if (_table == null)
+            {
+                _inspectorPanel.style.display = DisplayStyle.None;
+                return;
+            }
+
+            var inspected = GetInspectedCard(engine, p1, out var fieldChar);
+            if (inspected == null)
+            {
+                _inspectorPanel.style.display = DisplayStyle.None;
+                _lastInspectedKey = string.Empty;
+                return;
+            }
+
+            _inspectorPanel.style.display = DisplayStyle.Flex;
+
+            var def = inspected.Definition;
+            var req = engine.Rules.GetRequiredTributes(def);
+            var isSelectedHand =
+                _table.SelectedHandCard != null
+                && _table.SelectedHandCard.InstanceId == inspected.InstanceId;
+            var atk = fieldChar != null ? fieldChar.CurrentAttack : def.Attack;
+            var defStat = fieldChar != null ? fieldChar.CurrentDefense : def.Defense;
+            var hasRes = fieldChar != null && fieldChar.HasTerrainResonance;
+            var hasAff = fieldChar != null && fieldChar.HasTerrainAffinity;
+            var tribCount = isSelectedHand ? _table.SelectedTributes.Count : -1;
+
+            var key =
+                inspected.InstanceId
+                + "|"
+                + def.Id
+                + "|"
+                + atk
+                + "|"
+                + defStat
+                + "|"
+                + (hasRes ? "R" : (hasAff ? "A" : "N"))
+                + "|"
+                + tribCount;
+            if (key == _lastInspectedKey)
             {
                 return;
             }
 
-            // Pick selected friendly field slot, or auto-show Leo Prisma transformation shortcuts if face-up!
-            FieldSlot? actionSlot = _table.SelectedFieldSlot;
-            if (!actionSlot.HasValue)
+            _lastInspectedKey = key;
+
+            var accent = BonelliMaterialFactory.GetUniverseColor(def.UniverseId);
+            _inspectorArtFrame.style.borderTopColor = accent;
+            _inspectorArtFrame.style.borderBottomColor = accent;
+            _inspectorArtFrame.style.borderLeftColor = accent;
+            _inspectorArtFrame.style.borderRightColor = accent;
+            _inspectorPanel.style.borderTopColor = accent;
+            _inspectorPanel.style.borderLeftColor = accent;
+
+            var tex = ComicCardArtGenerator.GetFrontTexture(def, req);
+            if (tex != _lastCardArtTex)
             {
-                actionSlot = FindFirstTransformableSlot(p1);
+                _lastCardArtTex = tex;
+                _inspectorArtImage.style.backgroundImage = new StyleBackground(tex);
             }
 
+            _inspectorName.text = def.Name;
+            if (_session.Catalog.TryGetUniverse(def.UniverseId, out var universe))
+            {
+                _inspectorUniverse.text = universe.DisplayName + " · " + universe.TerrainName;
+            }
+            else
+            {
+                _inspectorUniverse.text = def.UniverseId;
+            }
+
+            if (def.CardType == CardType.Spell)
+            {
+                _inspectorCostPill.text = "✧ CARTA MAGIA";
+                _inspectorCostPill.EnableInClassList("inspector-cost-pill--spell", true);
+                _inspectorCostPill.EnableInClassList("inspector-cost-pill--boss", false);
+                _inspectorStatsRow.style.display = DisplayStyle.None;
+                _inspectorBonusTag.style.display = DisplayStyle.None;
+            }
+            else
+            {
+                _inspectorCostPill.EnableInClassList("inspector-cost-pill--spell", false);
+                _inspectorCostPill.EnableInClassList("inspector-cost-pill--boss", req >= 2);
+                if (def.IsTransformForm)
+                {
+                    _inspectorCostPill.text = "⟲ FORMA ANELLO · LV " + def.Level;
+                }
+                else if (req == 0)
+                {
+                    _inspectorCostPill.text = "○ BASE · 0 CRISTALLI · LV " + def.Level;
+                }
+                else if (req == 1)
+                {
+                    _inspectorCostPill.text = "✦ 1 CRISTALLO · LV " + def.Level;
+                }
+                else
+                {
+                    _inspectorCostPill.text = "✦✦ 2 CRISTALLI · LV " + def.Level;
+                }
+
+                _inspectorStatsRow.style.display = DisplayStyle.Flex;
+                _inspectorAtkValue.text = atk.ToString();
+                _inspectorAtkValue.EnableInClassList("stat-value--buffed", atk > def.Attack);
+                _inspectorAtkValue.EnableInClassList("stat-value--debuffed", atk < def.Attack);
+                _inspectorDefValue.text = defStat.ToString();
+                _inspectorDefValue.EnableInClassList("stat-value--buffed", defStat > def.Defense);
+                _inspectorDefValue.EnableInClassList("stat-value--debuffed", defStat < def.Defense);
+
+                if (hasRes)
+                {
+                    _inspectorBonusTag.text =
+                        "★ RISONANZA! "
+                        + FormatSigned(fieldChar.TerrainAttackBonus)
+                        + " ATK / "
+                        + FormatSigned(fieldChar.TerrainDefenseBonus)
+                        + " DEF";
+                    _inspectorBonusTag.style.display = DisplayStyle.Flex;
+                }
+                else if (hasAff)
+                {
+                    _inspectorBonusTag.text =
+                        "◆ BONUS TERRENO: "
+                        + FormatSigned(fieldChar.TerrainAttackBonus)
+                        + " ATK / "
+                        + FormatSigned(fieldChar.TerrainDefenseBonus)
+                        + " DEF";
+                    _inspectorBonusTag.style.display = DisplayStyle.Flex;
+                }
+                else
+                {
+                    _inspectorBonusTag.style.display = DisplayStyle.None;
+                }
+            }
+
+            _inspectorDesc.text = def.Description;
+
+            if (isSelectedHand)
+            {
+                if (def.CardType == CardType.Spell)
+                {
+                    _inspectorHint.text = "Clicca uno slot verde sul tavolo per attivare.";
+                }
+                else if (req > _table.SelectedTributes.Count)
+                {
+                    _inspectorHint.text =
+                        "Offri "
+                        + (req - _table.SelectedTributes.Count)
+                        + " alleato/i sul campo come Cristallo!";
+                }
+                else
+                {
+                    _inspectorHint.text = "Clicca uno slot verde · [R] o Click Destro per ruotare.";
+                }
+
+                _inspectorHint.style.display = DisplayStyle.Flex;
+            }
+            else
+            {
+                _inspectorHint.style.display = DisplayStyle.None;
+            }
+        }
+
+        private void UpdateActionStrip(DuelEngine engine, PlayerBoard p1)
+        {
+            if (
+                _table == null
+                || engine.Status != DuelStatus.InProgress
+                || engine.ActivePlayer != PlayerId.PlayerOne
+                || engine.CurrentPhase != DuelPhase.Main
+                || _session.IsAiTurnRunning
+            )
+            {
+                _actionStripWrap.style.display = DisplayStyle.None;
+                _lastActionSignature = string.Empty;
+                return;
+            }
+
+            if (_table.SelectedHandCard != null)
+            {
+                var handDef = _table.SelectedHandCard.Definition;
+                var req = engine.Rules.GetRequiredTributes(handDef);
+                var sig =
+                    "HAND|"
+                    + _table.SelectedHandCard.InstanceId
+                    + "|"
+                    + _table.SummonPosition
+                    + "|"
+                    + _table.SelectedTributes.Count
+                    + "|"
+                    + req;
+                _actionStripWrap.style.display = DisplayStyle.Flex;
+                if (sig == _lastActionSignature)
+                {
+                    return;
+                }
+
+                _lastActionSignature = sig;
+                _actionStrip.Clear();
+                _actionStrip.Add(MakeLabel(handDef.Name, "action-strip-title"));
+
+                if (handDef.CardType == CardType.Character)
+                {
+                    var posLabel =
+                        _table.SummonPosition == BattlePosition.FaceUpAttack
+                            ? "Pos: ATTACCO [R]"
+                            : "Pos: COPERTA [R]";
+                    var posBtn = MakeButton(
+                        posLabel,
+                        "bonelli-btn bonelli-btn--small",
+                        delegate
+                        {
+                            _table.ToggleSummonPosition();
+                        }
+                    );
+                    _actionStrip.Add(posBtn);
+
+                    if (req > 0)
+                    {
+                        _actionStrip.Add(
+                            MakeLabel(
+                                "✦ Cristalli offerti: " + _table.SelectedTributes.Count + "/" + req,
+                                "tribute-counter"
+                            )
+                        );
+                    }
+                }
+
+                _actionStrip.Add(
+                    MakeButton(
+                        "✕ Annulla",
+                        "bonelli-btn bonelli-btn--small bonelli-btn--slate",
+                        delegate
+                        {
+                            _table.ClearSelection();
+                        }
+                    )
+                );
+                return;
+            }
+
+            var actionSlot = _table.SelectedFieldSlot ?? FindFirstTransformableSlot(p1);
             if (!actionSlot.HasValue)
             {
+                _actionStripWrap.style.display = DisplayStyle.None;
+                _lastActionSignature = string.Empty;
                 return;
             }
 
             var fc = p1.GetCharacter(actionSlot.Value);
             if (fc == null)
             {
+                _actionStripWrap.style.display = DisplayStyle.None;
+                _lastActionSignature = string.Empty;
                 return;
             }
 
-            var stripW = Mathf.Min(820f, Screen.width - 28f);
-            var stripRect = new Rect(
-                (Screen.width - stripW) * 0.5f,
-                Screen.height - 102f,
-                stripW,
-                42f
-            );
-            GUILayout.BeginArea(stripRect, _panelStyle);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(fc.Card.Definition.Name + ":", _titleStyle, GUILayout.Width(148f));
-
-            // Transformation buttons (Anello Prismatico)
-            if (
+            var canTransform =
                 fc.Position == BattlePosition.FaceUpAttack
                 && !fc.HasTransformedThisTurn
-                && fc.Card.Definition.TransformOptionIds.Count > 0
-            )
+                && fc.Card.Definition.TransformOptionIds.Count > 0;
+            var canSwitch =
+                actionSlot.Value.IsBench
+                && (
+                    p1.ActiveCharacter == null
+                    || p1.SwitchesUsedThisTurn < engine.Rules.SwitchesPerTurn
+                );
+            var canFlipPos = fc.SummonedTurn < engine.TurnNumber && !fc.HasChangedPositionThisTurn;
+            var fieldSig =
+                "FIELD|"
+                + actionSlot.Value
+                + "|"
+                + fc.Card.Definition.Id
+                + "|"
+                + canTransform
+                + "|"
+                + canSwitch
+                + "|"
+                + canFlipPos
+                + "|"
+                + _table.SelectedFieldSlot.HasValue;
+
+            _actionStripWrap.style.display = DisplayStyle.Flex;
+            if (fieldSig == _lastActionSignature)
+            {
+                return;
+            }
+
+            _lastActionSignature = fieldSig;
+            _actionStrip.Clear();
+            _actionStrip.Add(MakeLabel(fc.Card.Definition.Name, "action-strip-title"));
+
+            if (canTransform)
             {
                 var options = fc.Card.Definition.TransformOptionIds;
                 for (var i = 0; i < options.Count; i++)
@@ -341,313 +712,877 @@ namespace Realities.Unity.Duel
                     var optId = options[i];
                     if (_session.Catalog.TryGetCard(optId, out var optDef))
                     {
+                        var capturedSlot = actionSlot.Value;
+                        var capturedId = optId;
                         var label =
                             "⟲ " + optDef.Name + " (" + optDef.Attack + "/" + optDef.Defense + ")";
-                        if (GUILayout.Button(label, _buttonStyle))
-                        {
-                            _session.TransformCharacter(actionSlot.Value, optId);
-                        }
+                        _actionStrip.Add(
+                            MakeButton(
+                                label,
+                                "bonelli-btn bonelli-btn--small bonelli-btn--emerald",
+                                delegate
+                                {
+                                    _session.TransformCharacter(capturedSlot, capturedId);
+                                }
+                            )
+                        );
                     }
                 }
             }
 
             if (actionSlot.Value.IsBench)
             {
+                var benchIdx = actionSlot.Value.BenchIndex;
                 if (p1.ActiveCharacter == null)
                 {
-                    if (GUILayout.Button("Promuovi Attivo", _buttonStyle, GUILayout.Width(128f)))
-                    {
-                        _session.PromoteFromBench(actionSlot.Value.BenchIndex);
-                        _table.ClearSelection();
-                    }
+                    _actionStrip.Add(
+                        MakeButton(
+                            "⬆ Promuovi Attivo",
+                            "bonelli-btn bonelli-btn--small",
+                            delegate
+                            {
+                                _session.PromoteFromBench(benchIdx);
+                                _table.ClearSelection();
+                            }
+                        )
+                    );
                 }
                 else if (p1.SwitchesUsedThisTurn < engine.Rules.SwitchesPerTurn)
                 {
-                    if (GUILayout.Button("Scambia Attivo", _buttonStyle, GUILayout.Width(124f)))
-                    {
-                        _session.SwitchActiveWithBench(actionSlot.Value.BenchIndex);
-                        _table.ClearSelection();
-                    }
+                    _actionStrip.Add(
+                        MakeButton(
+                            "⇄ Scambia Attivo",
+                            "bonelli-btn bonelli-btn--small",
+                            delegate
+                            {
+                                _session.SwitchActiveWithBench(benchIdx);
+                                _table.ClearSelection();
+                            }
+                        )
+                    );
                 }
             }
 
-            if (fc.SummonedTurn < engine.TurnNumber && !fc.HasChangedPositionThisTurn)
+            if (canFlipPos)
             {
+                var capturedSlot = actionSlot.Value;
                 var nextPos =
                     fc.Position == BattlePosition.FaceUpAttack
                         ? BattlePosition.FaceUpDefense
                         : BattlePosition.FaceUpAttack;
-                var posLabel = nextPos == BattlePosition.FaceUpAttack ? "→ Attacco" : "→ Difesa";
-                if (GUILayout.Button(posLabel, _buttonStyle, GUILayout.Width(96f)))
-                {
-                    _session.ChangePosition(actionSlot.Value, nextPos);
-                }
+                var posLabel =
+                    nextPos == BattlePosition.FaceUpAttack ? "↻ → Attacco" : "↻ → Difesa";
+                _actionStrip.Add(
+                    MakeButton(
+                        posLabel,
+                        "bonelli-btn bonelli-btn--small",
+                        delegate
+                        {
+                            _session.ChangePosition(capturedSlot, nextPos);
+                        }
+                    )
+                );
             }
 
-            if (
-                _table.SelectedFieldSlot.HasValue
-                && GUILayout.Button("X", _buttonStyle, GUILayout.Width(32f))
-            )
+            if (_table.SelectedFieldSlot.HasValue)
             {
-                _table.ClearSelection();
+                _actionStrip.Add(
+                    MakeButton(
+                        "✕",
+                        "bonelli-btn bonelli-btn--small bonelli-btn--slate",
+                        delegate
+                        {
+                            _table.ClearSelection();
+                        }
+                    )
+                );
             }
-
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
         }
 
-        private void DrawZoomedCardInspector(
-            CardInstance card,
-            FieldCharacter fieldChar,
-            DuelEngine engine
-        )
+        private void UpdateBottomDock(DuelEngine engine, PlayerBoard p1)
         {
-            var def = card.Definition;
-            var req = engine.Rules.GetRequiredTributes(def);
-            var panelH = Mathf.Min(420f, Screen.height - 134f);
-            var panelRect = new Rect(14f, 68f, 266f, panelH);
+            var isMyTurn =
+                engine.Status == DuelStatus.InProgress
+                && engine.ActivePlayer == PlayerId.PlayerOne
+                && !_session.IsAiTurnRunning;
+            var active = p1.ActiveCharacter;
+            var canAttack =
+                active != null
+                && active.Position == BattlePosition.FaceUpAttack
+                && !active.HasAttackedThisTurn;
+            var canEnterBattle = !(engine.TurnNumber == 1 && engine.Rules.FirstPlayerSkipsBattle);
 
-            GUILayout.BeginArea(panelRect, _panelStyle);
-
-            // Actual high-res Bonelli card artwork preview!
-            var cardTex = ComicCardArtGenerator.GetFrontTexture(def, req);
-            var artRect = GUILayoutUtility.GetRect(244f, 224f);
-            if (cardTex != null)
+            var sig =
+                engine.Status
+                + "|"
+                + isMyTurn
+                + "|"
+                + engine.CurrentPhase
+                + "|"
+                + canAttack
+                + "|"
+                + canEnterBattle;
+            if (sig == _lastDockSignature)
             {
-                var texW = 160f;
-                var texH = 224f;
-                var drawRect = new Rect(
-                    artRect.x + (artRect.width - texW) * 0.5f,
-                    artRect.y,
-                    texW,
-                    texH
+                return;
+            }
+
+            _lastDockSignature = sig;
+            _bottomDockCenter.Clear();
+
+            if (engine.Status == DuelStatus.Finished)
+            {
+                _bottomDockCenter.Add(
+                    MakeButton(
+                        "GIOCA ANCORA",
+                        "bonelli-btn bonelli-btn--gold",
+                        delegate
+                        {
+                            _session.StartNewDuel(engine.TurnNumber * 29 + 5);
+                        }
+                    )
                 );
-                GUI.DrawTexture(drawRect, cardTex, ScaleMode.ScaleToFit);
+                return;
             }
 
-            GUILayout.Space(4f);
-            GUILayout.Label(def.Name, _titleStyle);
-
-            var universeLabel = def.UniverseId;
-            if (_session.Catalog.TryGetUniverse(def.UniverseId, out var universe))
+            if (!isMyTurn)
             {
-                universeLabel = universe.DisplayName + " · " + universe.TerrainName;
+                _bottomDockCenter.Add(
+                    MakeLabel("Turno dell'Avversario AI...", "action-strip-title")
+                );
+                return;
             }
 
-            GUILayout.Label(universeLabel, _bodyStyle);
-
-            if (def.CardType == CardType.Character)
+            if (engine.CurrentPhase == DuelPhase.Draw)
             {
-                var costLabel = def.IsTransformForm
-                    ? "⟲ Forma Trasformazione"
-                    : (
-                        req == 0
-                            ? "Base (0 Cristalli)"
-                            : (
-                                req == 1
-                                    ? "✦ 1 Cristallo (offri 1 alleato)"
-                                    : "✦✦ 2 Cristalli (offri 2 alleati)"
-                            )
+                _bottomDockCenter.Add(
+                    MakeButton(
+                        "PESCA CARTA [Spazio]",
+                        "bonelli-btn bonelli-btn--gold",
+                        delegate
+                        {
+                            _session.DrawCard();
+                        }
+                    )
+                );
+            }
+            else if (engine.CurrentPhase == DuelPhase.Main)
+            {
+                if (canEnterBattle)
+                {
+                    _bottomDockCenter.Add(
+                        MakeButton(
+                            "FASE DI ATTACCO",
+                            "bonelli-btn bonelli-btn--crimson",
+                            delegate
+                            {
+                                _session.EnterBattlePhase();
+                            }
+                        )
                     );
-                GUILayout.Label(costLabel, _bodyStyle);
-
-                var atk = fieldChar != null ? fieldChar.CurrentAttack : def.Attack;
-                var defStat = fieldChar != null ? fieldChar.CurrentDefense : def.Defense;
-                var bonusTag = "";
-                if (fieldChar != null && fieldChar.HasTerrainResonance)
-                {
-                    bonusTag = "  [RISONANZA!]";
-                }
-                else if (fieldChar != null && fieldChar.HasTerrainAffinity)
-                {
-                    bonusTag = "  [TERRENO +]";
                 }
 
-                GUILayout.Label("ATK " + atk + "  /  DEF " + defStat + bonusTag, _headingStyle);
+                _bottomDockCenter.Add(
+                    MakeButton(
+                        "FINE TURNO",
+                        "bonelli-btn bonelli-btn--gold",
+                        delegate
+                        {
+                            _table.ClearSelection();
+                            _session.EndTurn();
+                        }
+                    )
+                );
             }
-            else
+            else if (engine.CurrentPhase == DuelPhase.Battle)
             {
-                GUILayout.Label("✧ Carta Magia", _headingStyle);
-            }
-
-            GUILayout.Space(2f);
-            GUILayout.Label(def.Description, _bodyStyle);
-
-            if (
-                _table.SelectedHandCard != null
-                && _table.SelectedHandCard.InstanceId == card.InstanceId
-            )
-            {
-                var note =
-                    req > _table.SelectedTributes.Count
-                        ? "Offri "
-                            + (req - _table.SelectedTributes.Count)
-                            + " alleato/i sul campo come Cristallo!"
-                        : "Clicca uno slot verde sul tavolo.";
-                GUILayout.Label(note, _titleStyle);
-            }
-
-            GUILayout.EndArea();
-        }
-
-        private void DrawRulesModal()
-        {
-            var mw = Mathf.Min(780f, Screen.width - 60f);
-            var mh = Mathf.Min(520f, Screen.height - 90f);
-            var modalRect = new Rect(
-                (Screen.width - mw) * 0.5f,
-                (Screen.height - mh) * 0.5f,
-                mw,
-                mh
-            );
-
-            GUILayout.BeginArea(modalRect, _parchmentStyle);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("MANUALE DEL DUELLANTE — REALITIES", _titleStyle);
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Chiudi [Esc]", _buttonStyle, GUILayout.Width(112f)))
-            {
-                _showRules = false;
-            }
-
-            GUILayout.EndHorizontal();
-            GUILayout.Space(6f);
-
-            string[] tabs =
-            {
-                "Fasi del Turno",
-                "Cristalli ✦",
-                "Terreni & Combo",
-                "Trasformazioni & Comandi",
-            };
-            GUILayout.BeginHorizontal();
-            for (var i = 0; i < tabs.Length; i++)
-            {
-                var style = i == _rulesTab ? _activeTabStyle : _buttonStyle;
-                if (GUILayout.Button(tabs[i], style, GUILayout.Height(30f)))
+                if (canAttack)
                 {
-                    _rulesTab = i;
+                    _bottomDockCenter.Add(
+                        MakeButton(
+                            "ATTACCA! [Spazio]",
+                            "bonelli-btn bonelli-btn--crimson",
+                            delegate
+                            {
+                                _session.DeclareAttack();
+                            }
+                        )
+                    );
                 }
-            }
 
-            GUILayout.EndHorizontal();
-            GUILayout.Space(10f);
-
-            _rulesScroll = GUILayout.BeginScrollView(_rulesScroll);
-            if (_rulesTab == 0)
-            {
-                DrawRulesParagraph(
-                    "Struttura del Campo",
-                    "Ogni duellante controlla 1 slot ATTIVA (fronte di battaglia) e 3 slot PANCHINA (riserva strategica). Si vince portando l'avversario a 0 LP (partenza: 4000 LP) o facendogli esaurire il mazzo."
-                );
-                DrawRulesParagraph(
-                    "1. Fase di Pesca",
-                    "All'inizio del tuo turno clicca sul Mazzo o premi 'Pesca Carta dal Mazzo' (oppure suona la campana d'ottone!)."
-                );
-                DrawRulesParagraph(
-                    "2. Fase Principale",
-                    "Evoca 1 Personaggio in Attiva o in Panchina (in Attacco o Coperta in Difesa). Puoi attivare quante Magie vuoi, scambiare 1 volta l'Attiva con una Panchina, cambiare posizione a carte giocate in turni precedenti e usare le Trasformazioni!"
-                );
-                DrawRulesParagraph(
-                    "3. Fase di Attacco (opzionale)",
-                    "Dal Turno 2 in poi, entra in Fase di Attacco e clicca la carta Attiva nemica (o premi 'Attacca!'). Se lo slot Attivo nemico è vuoto colpisci direttamente i suoi Life Points!"
-                );
-                DrawRulesParagraph(
-                    "4. Fine Turno",
-                    "Premi 'Fine Turno' o clicca la campana d'ottone per passare il turno all'Avversario AI."
+                _bottomDockCenter.Add(
+                    MakeButton(
+                        "FINE TURNO",
+                        "bonelli-btn bonelli-btn--gold",
+                        delegate
+                        {
+                            _table.ClearSelection();
+                            _session.EndTurn();
+                        }
+                    )
                 );
             }
-            else if (_rulesTab == 1)
-            {
-                DrawRulesParagraph(
-                    "Il Sistema dei Cristalli di Realtà (ispirato a Inscryption)",
-                    "In alto a destra su ogni carta trovi un medaglione che indica quanti alleati già in campo devi canalizzare (offrire come Cristalli di Realtà) per evocarla:"
-                );
-                DrawRulesParagraph(
-                    "○  Base — 0 Cristalli (Livelli 1–4)",
-                    "Evocazione gratuita in uno slot libero. Esempi: Tessitore Urbano, Ferro Vermiglio, Fynn Lama d'Oro, Leo Prisma."
-                );
-                DrawRulesParagraph(
-                    "✦  1 Cristallo (Livelli 5–6)",
-                    "Seleziona 1 alleato sul campo come offerta, poi clicca lo slot di evocazione (anche lo stesso slot appena liberato!). Esempi: Martello di Tempesta, Spettro Notturno, Ronin del Tempo, Dottor Maschera."
-                );
-                DrawRulesParagraph(
-                    "✦✦  2 Cristalli (Livelli 7–8)",
-                    "Seleziona 2 alleati sul campo per scatenare i boss supremo del multiverso! Esempi: Colosso Smeraldo, Figlio del Sole, Titano dell'Eclissi."
-                );
-            }
-            else if (_rulesTab == 2)
-            {
-                DrawRulesParagraph(
-                    "Terreni Interattivi & Biomi (ispirato a Card Wars)",
-                    "Ogni casella del tavolo si trasforma fisicamente nel bioma dell'universo evocato! Quando un personaggio combatte sul proprio bioma attiva il Bonus Affinità:"
-                );
-                DrawRulesParagraph(
-                    "• Terra Nova — Piattaforma Cosmica",
-                    "+300 ATK (eroi tecnologici, urbani, del tuono e gamma)."
-                );
-                DrawRulesParagraph(
-                    "• Metropoli d'Ombra — Vicolo Piovoso",
-                    "+200 ATK / +300 DEF (vigilanti gotici, velocisti, amazzoni e campioni solari)."
-                );
-                DrawRulesParagraph(
-                    "• Dimensione Cartone — Fenditura d'Inchiostro",
-                    "+250 ATK / +250 DEF (avventurieri, samurai del tempo, mutaforma)."
-                );
-                DrawRulesParagraph(
-                    "• Crogiolo dei Nemici — Forgia Vulcanica",
-                    "+400 ATK / -100 DEF (sovrani del caos, demoni, stregoni e titani)."
-                );
-                DrawRulesParagraph(
-                    "Risonanza (+200 ATK extra!)",
-                    "Se il tuo personaggio ATTIVO ha almeno una casella PANCHINA dello stesso universo, sprigiona la Risonanza per un ulteriore +200 ATK! Usa le Magie Terraform (Faro Orbitale, Acquazzone Noir, Secchio d'Inchiostro, Colata Abissale) per plasmare il campo."
-                );
-            }
-            else
-            {
-                DrawRulesParagraph(
-                    "Trasformazione — L'Anello Prismatico di Leo Prisma",
-                    "Leo Prisma porta un misterioso Anello Prismatico al dito. Quando è scoperto in posizione di Attacco durante la Fase Principale, puoi trasformarlo GRATIS una volta per turno:"
-                );
-                DrawRulesParagraph(
-                    "• Pyro-Vortex (ATK 2100 / DEF 1300)",
-                    "Forma solare offensiva: infligge subito 300 danni all'avversario quando si trasforma!"
-                );
-                DrawRulesParagraph(
-                    "• Diamantide (ATK 1400 / DEF 2300)",
-                    "Forma cristallina difensiva: ti fa recuperare subito 300 Life Points quando si trasforma!"
-                );
-                DrawRulesParagraph(
-                    "Comandi Tastiera & Mouse",
-                    "Al Tavolo: Click su carta/slot/mazzo/campana d'ottone · [H] Manuale Regole · [S] o [Tab] Alzati dal tavolo.\nNel Covo Segreto: WASD / Frecce per camminare · Mouse per guardarti intorno · [E] Siediti vicino al tavolo · [Tab] Torna subito al tavolo · [Esc] Blocca/Sblocca cursore."
-                );
-            }
-
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
         }
 
-        private void DrawRulesParagraph(string heading, string body)
+        private void RebuildLogEntries()
         {
-            GUILayout.Label(heading, _headingStyle);
-            GUILayout.Label(body, _bodyStyle);
-            GUILayout.Space(8f);
-        }
-
-        private void DrawLogDrawer()
-        {
-            var rect = new Rect(Screen.width - 344f, 66f, 330f, 240f);
-            GUILayout.BeginArea(rect, _panelStyle);
-            GUILayout.Label("REGISTRO EVENTI", _titleStyle);
-            _logScroll = GUILayout.BeginScrollView(_logScroll);
+            _logScroll.Clear();
             var log = _session.RecentLog;
+            _lastLogCount = log.Count;
+
             for (var i = log.Count - 1; i >= 0; i--)
             {
-                GUILayout.Label(log[i], _bodyStyle);
+                var line = log[i];
+                var lbl = MakeLabel(line, "log-entry");
+                if (line.Contains("Anello Prismatico"))
+                {
+                    lbl.AddToClassList("log-entry--transform");
+                }
+                else if (line.Contains("danni") || line.Contains("distrutto"))
+                {
+                    lbl.AddToClassList("log-entry--damage");
+                }
+                else if (line.Contains("RISONANZA") || line.Contains("FINE DUELLO"))
+                {
+                    lbl.AddToClassList("log-entry--accent");
+                }
+
+                _logScroll.Add(lbl);
+            }
+        }
+
+        private void BuildUiTree(VisualElement root)
+        {
+            _root = root;
+            _root.Clear();
+            _root.pickingMode = PickingMode.Ignore;
+            _root.AddToClassList("hud-root");
+
+            var sheet = Resources.Load<StyleSheet>("UI/RealitiesHud");
+            if (sheet != null && !_root.styleSheets.Contains(sheet))
+            {
+                _root.styleSheets.Add(sheet);
             }
 
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
+            _seatedLayer = MakeContainer("seated-layer", false);
+            _root.Add(_seatedLayer);
+
+            BuildTopBar(_seatedLayer);
+
+            // Caption status strip
+            var statusWrap = MakeContainer("status-banner-wrap", false);
+            _statusBanner = MakeLabel(string.Empty, "status-banner");
+            _statusBanner.pickingMode = PickingMode.Ignore;
+            statusWrap.Add(_statusBanner);
+            _seatedLayer.Add(statusWrap);
+
+            // Input restart warning strip
+            _inputWarningWrap = MakeContainer("input-warning-wrap", false);
+            _inputWarningWrap.style.display = DisplayStyle.None;
+            var warnLbl = MakeLabel(
+                "⚠ Unity sta ancora usando il vecchio Input Manager dopo il cambio: chiudi e riapri Unity una volta (oppure menu Realities > Input > Riavvia Unity ora).",
+                "input-warning-banner"
+            );
+            _inputWarningWrap.Add(warnLbl);
+            _root.Add(_inputWarningWrap);
+
+            // Dramatic splash toast
+            _splashWrap = MakeContainer("splash-wrap", false);
+            _splashWrap.style.display = DisplayStyle.None;
+            _splashToast = MakeContainer("splash-toast", false);
+            _splashTitle = MakeLabel(string.Empty, "splash-title");
+            _splashTitle.pickingMode = PickingMode.Ignore;
+            _splashSubtitle = MakeLabel(string.Empty, "splash-subtitle");
+            _splashSubtitle.pickingMode = PickingMode.Ignore;
+            _splashToast.Add(_splashTitle);
+            _splashToast.Add(_splashSubtitle);
+            _splashWrap.Add(_splashToast);
+            _seatedLayer.Add(_splashWrap);
+
+            BuildCardInspector(_seatedLayer);
+            BuildActionStripAndDock(_seatedLayer);
+            BuildLogDrawer(_seatedLayer);
+            BuildExplorationOverlay(_root);
+            BuildRulesModal(_root);
+            BuildEndgameOverlay(_root);
+
+            _lastActionSignature = string.Empty;
+            _lastDockSignature = string.Empty;
+            _lastInspectedKey = string.Empty;
+            _lastStatusText = string.Empty;
+            _lastLogCount = -1;
+            _lastRulesTabRendered = -1;
+        }
+
+        private void BuildTopBar(VisualElement parent)
+        {
+            var topBar = MakeContainer("top-bar-shell", false);
+
+            // Player One Plate
+            var p1Plate = MakeContainer("duelist-plate duelist-plate--player", true);
+            var p1Row = MakeContainer("duelist-header-row", true);
+            p1Row.Add(MakeLabel("TU · DUELLANTE", "duelist-name"));
+            _playerLpLabel = MakeLabel("4000 LP", "lp-readout");
+            p1Row.Add(_playerLpLabel);
+            p1Plate.Add(p1Row);
+
+            var p1Track = MakeContainer("lp-bar-track", true);
+            _playerLpFill = MakeContainer("lp-bar-fill lp-bar-fill--player", true);
+            p1Track.Add(_playerLpFill);
+            p1Plate.Add(p1Track);
+
+            var p1Meta = MakeContainer("plate-meta-row", true);
+            _playerDeckPill = MakeLabel("MAZZO 24", "meta-pill");
+            _playerGravePill = MakeLabel("SCARTI 0", "meta-pill");
+            _playerSummonPill = MakeLabel("EVOC. PRONTA", "meta-pill meta-pill--ready");
+            p1Meta.Add(_playerDeckPill);
+            p1Meta.Add(_playerGravePill);
+            p1Meta.Add(_playerSummonPill);
+            p1Plate.Add(p1Meta);
+            topBar.Add(p1Plate);
+
+            // Center Phase Crest
+            var crest = MakeContainer("phase-crest", true);
+            _turnBadge = MakeLabel("TURNO 1 · TUO TURNO", "turn-badge");
+            crest.Add(_turnBadge);
+
+            var stepper = MakeContainer("phase-stepper-row", true);
+            _phaseDrawBtn = MakeButton(
+                "1. PESCA",
+                "phase-step",
+                delegate
+                {
+                    if (
+                        _session != null
+                        && _session.Engine != null
+                        && _session.Engine.CurrentPhase == DuelPhase.Draw
+                    )
+                    {
+                        _session.DrawCard();
+                    }
+                }
+            );
+            _phaseMainBtn = MakeButton("2. PRINCIPALE", "phase-step", null);
+            _phaseBattleBtn = MakeButton(
+                "3. ATTACCO",
+                "phase-step",
+                delegate
+                {
+                    if (
+                        _session != null
+                        && _session.Engine != null
+                        && _session.Engine.CurrentPhase == DuelPhase.Main
+                    )
+                    {
+                        _session.EnterBattlePhase();
+                    }
+                }
+            );
+            _phaseEndBtn = MakeButton(
+                "4. FINE",
+                "phase-step",
+                delegate
+                {
+                    if (
+                        _session != null
+                        && _session.Engine != null
+                        && _session.Engine.ActivePlayer == PlayerId.PlayerOne
+                        && (
+                            _session.Engine.CurrentPhase == DuelPhase.Main
+                            || _session.Engine.CurrentPhase == DuelPhase.Battle
+                        )
+                    )
+                    {
+                        if (_table != null)
+                        {
+                            _table.ClearSelection();
+                        }
+
+                        _session.EndTurn();
+                    }
+                }
+            );
+
+            stepper.Add(_phaseDrawBtn);
+            stepper.Add(MakeLabel("▸", "phase-arrow"));
+            stepper.Add(_phaseMainBtn);
+            stepper.Add(MakeLabel("▸", "phase-arrow"));
+            stepper.Add(_phaseBattleBtn);
+            stepper.Add(MakeLabel("▸", "phase-arrow"));
+            stepper.Add(_phaseEndBtn);
+            crest.Add(stepper);
+            topBar.Add(crest);
+
+            // Right Opponent Plate + Utility buttons
+            var rightStack = MakeContainer("right-plate-stack", false);
+            var p2Plate = MakeContainer("duelist-plate duelist-plate--enemy", true);
+            var p2Row = MakeContainer("duelist-header-row", true);
+            p2Row.Add(MakeLabel("AVVERSARIO AI", "duelist-name"));
+            _enemyLpLabel = MakeLabel("4000 LP", "lp-readout");
+            p2Row.Add(_enemyLpLabel);
+            p2Plate.Add(p2Row);
+
+            var p2Track = MakeContainer("lp-bar-track", true);
+            _enemyLpFill = MakeContainer("lp-bar-fill lp-bar-fill--enemy", true);
+            p2Track.Add(_enemyLpFill);
+            p2Plate.Add(p2Track);
+
+            var p2Meta = MakeContainer("plate-meta-row", true);
+            _enemyDeckPill = MakeLabel("MAZZO 24", "meta-pill");
+            _enemyGravePill = MakeLabel("SCARTI 0", "meta-pill");
+            p2Meta.Add(_enemyDeckPill);
+            p2Meta.Add(_enemyGravePill);
+            p2Plate.Add(p2Meta);
+            rightStack.Add(p2Plate);
+
+            var utilRow = MakeContainer("utility-row", false);
+            utilRow.Add(
+                MakeButton(
+                    "REGOLE [H]",
+                    "bonelli-btn bonelli-btn--small",
+                    delegate
+                    {
+                        ToggleRules();
+                    }
+                )
+            );
+            utilRow.Add(
+                MakeButton(
+                    "LOG",
+                    "bonelli-btn bonelli-btn--small bonelli-btn--slate",
+                    delegate
+                    {
+                        _showLog = !_showLog;
+                    }
+                )
+            );
+            utilRow.Add(
+                MakeButton(
+                    "NUOVO",
+                    "bonelli-btn bonelli-btn--small bonelli-btn--slate",
+                    delegate
+                    {
+                        if (_session != null && _session.Engine != null)
+                        {
+                            _session.StartNewDuel(_session.Engine.TurnNumber * 37 + 11);
+                        }
+                    }
+                )
+            );
+            rightStack.Add(utilRow);
+
+            topBar.Add(rightStack);
+            parent.Add(topBar);
+        }
+
+        private void BuildCardInspector(VisualElement parent)
+        {
+            _inspectorPanel = MakeContainer("card-inspector", true);
+            _inspectorPanel.style.display = DisplayStyle.None;
+
+            _inspectorArtFrame = MakeContainer("inspector-art-frame", true);
+            _inspectorArtImage = MakeContainer("inspector-art-image", true);
+            _inspectorArtFrame.Add(_inspectorArtImage);
+            _inspectorPanel.Add(_inspectorArtFrame);
+
+            _inspectorName = MakeLabel(string.Empty, "inspector-name");
+            _inspectorUniverse = MakeLabel(string.Empty, "inspector-universe");
+            _inspectorCostPill = MakeLabel(string.Empty, "inspector-cost-pill");
+            _inspectorPanel.Add(_inspectorName);
+            _inspectorPanel.Add(_inspectorUniverse);
+            _inspectorPanel.Add(_inspectorCostPill);
+
+            _inspectorStatsRow = MakeContainer("stats-row", true);
+            var atkShield = MakeContainer("stat-shield stat-shield--atk", true);
+            atkShield.Add(MakeLabel("ATTACCO", "stat-label"));
+            _inspectorAtkValue = MakeLabel("0", "stat-value");
+            atkShield.Add(_inspectorAtkValue);
+
+            var defShield = MakeContainer("stat-shield stat-shield--def", true);
+            defShield.Add(MakeLabel("DIFESA", "stat-label"));
+            _inspectorDefValue = MakeLabel("0", "stat-value");
+            defShield.Add(_inspectorDefValue);
+
+            _inspectorStatsRow.Add(atkShield);
+            _inspectorStatsRow.Add(defShield);
+            _inspectorPanel.Add(_inspectorStatsRow);
+
+            _inspectorBonusTag = MakeLabel(string.Empty, "inspector-bonus-tag");
+            _inspectorPanel.Add(_inspectorBonusTag);
+
+            var descBox = MakeContainer("inspector-desc-box", true);
+            _inspectorDesc = MakeLabel(string.Empty, "inspector-desc");
+            descBox.Add(_inspectorDesc);
+            _inspectorPanel.Add(descBox);
+
+            _inspectorHint = MakeLabel(string.Empty, "inspector-hint");
+            _inspectorPanel.Add(_inspectorHint);
+
+            parent.Add(_inspectorPanel);
+        }
+
+        private void BuildActionStripAndDock(VisualElement parent)
+        {
+            _actionStripWrap = MakeContainer("action-strip-wrap", false);
+            _actionStripWrap.style.display = DisplayStyle.None;
+            _actionStrip = MakeContainer("action-strip", true);
+            _actionStripWrap.Add(_actionStrip);
+            parent.Add(_actionStripWrap);
+
+            var dockWrap = MakeContainer("bottom-dock-wrap", false);
+            var dockLeft = MakeContainer("bottom-dock-left", false);
+            dockLeft.Add(
+                MakeButton(
+                    "Alzati [S]",
+                    "bonelli-btn bonelli-btn--slate",
+                    delegate
+                    {
+                        if (_cameraController != null)
+                        {
+                            _cameraController.StandUp();
+                        }
+                    }
+                )
+            );
+            dockWrap.Add(dockLeft);
+
+            _bottomDockCenter = MakeContainer("bottom-dock-center", true);
+            dockWrap.Add(_bottomDockCenter);
+
+            var dockRight = MakeContainer("bottom-dock-right", false);
+            var keybinds = MakeLabel(
+                "1-7 Mano · Click DX: Ruota/Annulla · [H] Regole",
+                "keybind-pill"
+            );
+            keybinds.pickingMode = PickingMode.Ignore;
+            dockRight.Add(keybinds);
+            dockWrap.Add(dockRight);
+
+            parent.Add(dockWrap);
+        }
+
+        private void BuildLogDrawer(VisualElement parent)
+        {
+            _logDrawer = MakeContainer("log-drawer", true);
+            _logDrawer.style.display = DisplayStyle.None;
+
+            var header = MakeContainer("drawer-header", true);
+            header.Add(MakeLabel("CRONACA DEL DUELLO", "drawer-title"));
+            header.Add(
+                MakeButton(
+                    "✕",
+                    "bonelli-btn bonelli-btn--small bonelli-btn--slate",
+                    delegate
+                    {
+                        _showLog = false;
+                    }
+                )
+            );
+            _logDrawer.Add(header);
+
+            _logScroll = new ScrollView(ScrollViewMode.Vertical);
+            _logScroll.AddToClassList("log-scroll");
+            _logDrawer.Add(_logScroll);
+
+            parent.Add(_logDrawer);
+        }
+
+        private void BuildExplorationOverlay(VisualElement parent)
+        {
+            _exploreOverlay = MakeContainer("explore-overlay", false);
+            _exploreOverlay.style.display = DisplayStyle.None;
+
+            _reticle = MakeContainer("reticle", false);
+            _exploreOverlay.Add(_reticle);
+
+            var barWrap = MakeContainer("explore-bottom-wrap", false);
+            var bar = MakeContainer("explore-bar", true);
+            bar.Add(MakeLabel("COVO SEGRETO", "explore-badge"));
+            _exploreHint = MakeLabel(
+                "WASD Cammina · Mouse Guarda · [E] Siediti · [Tab] Torna",
+                "explore-hint"
+            );
+            bar.Add(_exploreHint);
+            _exploreSitBtn = MakeButton(
+                "Siediti al Tavolo [E]",
+                "bonelli-btn bonelli-btn--gold",
+                delegate
+                {
+                    if (_cameraController != null)
+                    {
+                        _cameraController.SitDown();
+                    }
+                }
+            );
+            bar.Add(_exploreSitBtn);
+            bar.Add(
+                MakeButton(
+                    "Regole [H]",
+                    "bonelli-btn bonelli-btn--slate",
+                    delegate
+                    {
+                        ToggleRules();
+                    }
+                )
+            );
+            barWrap.Add(bar);
+            _exploreOverlay.Add(barWrap);
+
+            parent.Add(_exploreOverlay);
+        }
+
+        private void BuildRulesModal(VisualElement parent)
+        {
+            _rulesBackdrop = MakeContainer("rules-backdrop", true);
+            _rulesBackdrop.style.display = DisplayStyle.None;
+
+            var book = MakeContainer("rules-book", true);
+            var header = MakeContainer("rules-header", true);
+            var titleCol = MakeContainer(string.Empty, true);
+            titleCol.Add(MakeLabel("MANUALE DEL DUELLANTE — REALITIES", "rules-title"));
+            titleCol.Add(
+                MakeLabel(
+                    "Evocazioni con Cristalli · Biomi interattivi · Trasformazioni · Covo Segreto",
+                    "rules-subtitle"
+                )
+            );
+            header.Add(titleCol);
+            header.Add(
+                MakeButton(
+                    "Chiudi [Esc]",
+                    "bonelli-btn bonelli-btn--crimson",
+                    delegate
+                    {
+                        SetRulesVisible(false);
+                    }
+                )
+            );
+            book.Add(header);
+
+            var tabsRow = MakeContainer("rules-tabs-row", true);
+            _rulesTabButtons.Clear();
+            string[] tabs =
+            {
+                "1. Fasi del Turno",
+                "2. Cristalli ✦",
+                "3. Biomi & Combo",
+                "4. Anello & Comandi",
+            };
+            for (var i = 0; i < tabs.Length; i++)
+            {
+                var idx = i;
+                var tabBtn = MakeButton(
+                    tabs[i],
+                    "rules-tab",
+                    delegate
+                    {
+                        _rulesTab = idx;
+                        RenderRulesTab(idx);
+                    }
+                );
+                _rulesTabButtons.Add(tabBtn);
+                tabsRow.Add(tabBtn);
+            }
+
+            book.Add(tabsRow);
+
+            _rulesScroll = new ScrollView(ScrollViewMode.Vertical);
+            _rulesScroll.AddToClassList("rules-scroll");
+            book.Add(_rulesScroll);
+
+            _rulesBackdrop.Add(book);
+            parent.Add(_rulesBackdrop);
+        }
+
+        private void RenderRulesTab(int tabIndex)
+        {
+            _lastRulesTabRendered = tabIndex;
+            for (var i = 0; i < _rulesTabButtons.Count; i++)
+            {
+                _rulesTabButtons[i].EnableInClassList("rules-tab--active", i == tabIndex);
+            }
+
+            _rulesScroll.Clear();
+
+            if (tabIndex == 0)
+            {
+                AddRulesCard(
+                    "Struttura del Campo",
+                    "Ogni duellante controlla 1 slot ATTIVA (fronte di battaglia) e 3 slot PANCHINA (riserva strategica). Si vince portando l'avversario a 0 LP (partenza: 4000 LP) o facendogli esaurire il mazzo.",
+                    "rules-card"
+                );
+                AddRulesCard(
+                    "1. Fase di Pesca",
+                    "All'inizio del turno clicca sul Mazzo 3D sul tavolo, suona la campana d'ottone, premi 'PESCA CARTA' oppure schiaccia [Spazio].",
+                    "rules-card rules-card--blue"
+                );
+                AddRulesCard(
+                    "2. Fase Principale",
+                    "Evoca 1 Personaggio in Attiva o Panchina (in Attacco o Coperta in Difesa). Puoi attivare quante Magie vuoi, scambiare 1 volta l'Attiva con una Panchina, ruotare carte giocate nei turni precedenti e usare le Trasformazioni!",
+                    "rules-card rules-card--emerald"
+                );
+                AddRulesCard(
+                    "3. Fase di Attacco (opzionale)",
+                    "Dal Turno 2 in poi, entra in Fase di Attacco e clicca la carta Attiva nemica (oppure premi 'ATTACCA!' / [Spazio]). Se lo slot Attivo nemico è vuoto colpisci direttamente i Life Points!",
+                    "rules-card rules-card--crimson"
+                );
+                AddRulesCard(
+                    "4. Fine Turno",
+                    "Premi 'FINE TURNO' o clicca la campana d'ottone per cedere la mossa all'Avversario AI.",
+                    "rules-card rules-card--slate"
+                );
+            }
+            else if (tabIndex == 1)
+            {
+                AddRulesCard(
+                    "Il Sistema dei Cristalli di Realtà",
+                    "In alto a destra su ogni carta trovi il medaglione dei Cristalli di Realtà: indica quanti alleati già schierati in campo devi canalizzare (offrire) per evocarla.",
+                    "rules-card rules-card--emerald"
+                );
+                AddRulesCard(
+                    "○  Base — 0 Cristalli (Livelli 1–4)",
+                    "Evocazione gratuita su uno slot libero. Esempi: Tessitore Urbano, Ferro Vermiglio, Fynn Lama d'Oro, Leo Prisma.",
+                    "rules-card rules-card--slate"
+                );
+                AddRulesCard(
+                    "✦  1 Cristallo (Livelli 5–6)",
+                    "Clicca prima 1 alleato sul campo come offerta (bordo rosso), poi clicca lo slot di evocazione (anche lo stesso appena liberato!). Esempi: Martello di Tempesta, Spettro Notturno, Ronin del Tempo, Dottor Maschera.",
+                    "rules-card rules-card--amber"
+                );
+                AddRulesCard(
+                    "✦✦  2 Cristalli (Livelli 7–8)",
+                    "Offri 2 alleati sul campo per evocare i campioni supremi del multiverso! Esempi: Colosso Smeraldo, Figlio del Sole, Titano dell'Eclissi.",
+                    "rules-card rules-card--crimson"
+                );
+            }
+            else if (tabIndex == 2)
+            {
+                AddRulesCard(
+                    "Biomi Interattivi (ispirato a Card Wars)",
+                    "Ogni casella del tavolo si trasforma fisicamente nel diorama dell'universo evocato. Quando un personaggio combatte sul proprio bioma attiva il Bonus Affinità!",
+                    "rules-card"
+                );
+                AddRulesCard(
+                    "Terra Nova — Piattaforma Cosmica",
+                    "+300 ATK · Eroi tecnologici, arrampicatori urbani, guerrieri del tuono e colossi gamma.",
+                    "rules-card rules-card--blue"
+                );
+                AddRulesCard(
+                    "Metropoli d'Ombra — Vicolo Piovoso",
+                    "+200 ATK / +300 DEF · Vigilanti gotici, velocisti cremisi, guerriere d'oro e campioni solari.",
+                    "rules-card rules-card--slate"
+                );
+                AddRulesCard(
+                    "Dimensione Cartone — Fenditura d'Inchiostro",
+                    "+250 ATK / +250 DEF · Avventurieri, samurai del tempo, mutaforma ed eroine supersoniche.",
+                    "rules-card rules-card--amber"
+                );
+                AddRulesCard(
+                    "Crogiolo dei Nemici — Forgia Vulcanica",
+                    "+400 ATK / -100 DEF · Sovrani del caos, demoni d'inchiostro, stregoni e titani cosmici.",
+                    "rules-card rules-card--crimson"
+                );
+                AddRulesCard(
+                    "Risonanza (+200 ATK extra!)",
+                    "Se il tuo personaggio ATTIVO condivide il bioma con almeno una casella PANCHINA, sprigiona la Risonanza per un ulteriore +200 ATK! Usa le Magie Terraform per plasmare il tavolo.",
+                    "rules-card rules-card--emerald"
+                );
+            }
+            else
+            {
+                AddRulesCard(
+                    "Anello Prismatico di Leo Prisma",
+                    "Leo Prisma porta un antico Anello Prismatico. Scoperto in Attacco durante la Fase Principale può trasformarsi GRATIS una volta per turno in Pyro-Vortex (2100/1300, infligge 300 danni) o Diamantide (1400/2300, cura 300 LP).",
+                    "rules-card rules-card--emerald"
+                );
+                AddRulesCard(
+                    "Comandi al Tavolo da Duello",
+                    "• Click Sinistro: seleziona carta, offri Cristallo, evoca, attacca o suona la campana d'ottone.\n• Click Destro (o [R]): ruota Attacco / Coperta o annulla selezione.\n• Tasti [1]–[7]: seleziona rapidamente una carta dalla mano.\n• [Spazio] / [Invio]: Pesca (Fase Pesca) o Attacca (Fase Attacco).\n• [H] Manuale Regole · [S] / [Tab] Alzati dal tavolo · [Esc] Annulla/Chiudi.",
+                    "rules-card rules-card--blue"
+                );
+                AddRulesCard(
+                    "Comandi nel Covo Segreto",
+                    "• WASD / Frecce: cammina liberamente nella stanza.\n• Mouse: guardati intorno (click sinistro blocca cursore, oppure tieni premuto Click Destro per ruotare).\n• [E] vicino al tavolo o [Tab]: torna subito seduto al duello.\n• [Esc]: sblocca/riblocca il cursore.",
+                    "rules-card rules-card--amber"
+                );
+            }
+        }
+
+        private void AddRulesCard(string heading, string body, string classNames)
+        {
+            var card = new VisualElement();
+            var parts = classNames.Split(' ');
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(parts[i]))
+                {
+                    card.AddToClassList(parts[i]);
+                }
+            }
+
+            card.Add(MakeLabel(heading, "rules-card-heading"));
+            card.Add(MakeLabel(body, "rules-card-body"));
+            _rulesScroll.Add(card);
+        }
+
+        private void BuildEndgameOverlay(VisualElement parent)
+        {
+            _endgameBackdrop = MakeContainer("endgame-backdrop", true);
+            _endgameBackdrop.style.display = DisplayStyle.None;
+
+            var card = MakeContainer("endgame-card", true);
+            _endgameTitle = MakeLabel("VITTORIA!", "endgame-title");
+            _endgameReason = MakeLabel(string.Empty, "endgame-reason");
+            _endgameScore = MakeLabel("4000 LP — 0 LP", "endgame-score");
+            card.Add(_endgameTitle);
+            card.Add(_endgameReason);
+            card.Add(_endgameScore);
+
+            var actions = MakeContainer("endgame-actions", true);
+            actions.Add(
+                MakeButton(
+                    "NUOVA PARTITA",
+                    "bonelli-btn bonelli-btn--gold",
+                    delegate
+                    {
+                        if (_session != null && _session.Engine != null)
+                        {
+                            _session.StartNewDuel(_session.Engine.TurnNumber * 43 + 17);
+                        }
+                    }
+                )
+            );
+            actions.Add(
+                MakeButton(
+                    "ESPLORA IL COVO",
+                    "bonelli-btn bonelli-btn--slate",
+                    delegate
+                    {
+                        if (_cameraController != null)
+                        {
+                            _cameraController.StandUp();
+                        }
+                    }
+                )
+            );
+            card.Add(actions);
+
+            _endgameBackdrop.Add(card);
+            parent.Add(_endgameBackdrop);
+        }
+
+        private void ToggleRules()
+        {
+            SetRulesVisible(!_showRules);
+        }
+
+        private void SetRulesVisible(bool visible)
+        {
+            _showRules = visible;
+            if (_showRules)
+            {
+                _lastRulesTabRendered = -1;
+            }
         }
 
         private CardInstance GetInspectedCard(
@@ -736,80 +1671,65 @@ namespace Realities.Unity.Duel
             return null;
         }
 
-        private static string FormatPhaseHeader(DuelPhase phase)
+        private static VisualElement MakeContainer(string classes, bool pickable)
         {
-            switch (phase)
+            var el = new VisualElement();
+            el.pickingMode = pickable ? PickingMode.Position : PickingMode.Ignore;
+            if (!string.IsNullOrEmpty(classes))
             {
-                case DuelPhase.Draw:
-                    return "1. FASE DI PESCA";
-                case DuelPhase.Main:
-                    return "2. FASE PRINCIPALE";
-                case DuelPhase.Battle:
-                    return "3. FASE DI ATTACCO";
-                case DuelPhase.End:
-                    return "4. FINE TURNO";
-                default:
-                    return phase.ToString();
-            }
-        }
-
-        private void EnsureStyles()
-        {
-            if (_panelStyle != null)
-            {
-                return;
+                var parts = classes.Split(' ');
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(parts[i]))
+                    {
+                        el.AddToClassList(parts[i]);
+                    }
+                }
             }
 
-            var bgTex = MakeSolidTex(new Color(0.08f, 0.08f, 0.12f, 0.92f));
-            var parchTex = MakeSolidTex(new Color(0.11f, 0.10f, 0.13f, 0.96f));
-            var btnTex = MakeSolidTex(new Color(0.93f, 0.87f, 0.74f, 0.98f));
-            var activeTabTex = MakeSolidTex(new Color(0.96f, 0.74f, 0.28f, 1.0f));
-
-            _panelStyle = new GUIStyle(GUI.skin.box);
-            _panelStyle.normal.background = bgTex;
-            _panelStyle.padding = new RectOffset(10, 10, 7, 7);
-
-            _parchmentStyle = new GUIStyle(GUI.skin.box);
-            _parchmentStyle.normal.background = parchTex;
-            _parchmentStyle.padding = new RectOffset(18, 18, 14, 14);
-
-            _titleStyle = new GUIStyle(GUI.skin.label);
-            _titleStyle.fontStyle = FontStyle.Bold;
-            _titleStyle.fontSize = 13;
-            _titleStyle.alignment = TextAnchor.MiddleCenter;
-            _titleStyle.normal.textColor = new Color(0.98f, 0.94f, 0.82f);
-
-            _headingStyle = new GUIStyle(GUI.skin.label);
-            _headingStyle.fontStyle = FontStyle.Bold;
-            _headingStyle.fontSize = 13;
-            _headingStyle.alignment = TextAnchor.MiddleLeft;
-            _headingStyle.normal.textColor = new Color(0.98f, 0.82f, 0.36f);
-
-            _bodyStyle = new GUIStyle(GUI.skin.label);
-            _bodyStyle.fontSize = 12;
-            _bodyStyle.wordWrap = true;
-            _bodyStyle.alignment = TextAnchor.MiddleLeft;
-            _bodyStyle.normal.textColor = new Color(0.92f, 0.90f, 0.84f);
-
-            _buttonStyle = new GUIStyle(GUI.skin.button);
-            _buttonStyle.fontStyle = FontStyle.Bold;
-            _buttonStyle.fontSize = 12;
-            _buttonStyle.normal.background = btnTex;
-            _buttonStyle.normal.textColor = new Color(0.08f, 0.08f, 0.11f);
-            _buttonStyle.hover.background = MakeSolidTex(new Color(1.0f, 0.95f, 0.82f, 1.0f));
-            _buttonStyle.hover.textColor = new Color(0.06f, 0.06f, 0.09f);
-
-            _activeTabStyle = new GUIStyle(_buttonStyle);
-            _activeTabStyle.normal.background = activeTabTex;
-            _activeTabStyle.normal.textColor = new Color(0.07f, 0.06f, 0.04f);
+            return el;
         }
 
-        private static Texture2D MakeSolidTex(Color color)
+        private static Label MakeLabel(string text, string classes)
         {
-            var tex = new Texture2D(1, 1);
-            tex.SetPixel(0, 0, color);
-            tex.Apply();
-            return tex;
+            var lbl = new Label(text);
+            if (!string.IsNullOrEmpty(classes))
+            {
+                var parts = classes.Split(' ');
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(parts[i]))
+                    {
+                        lbl.AddToClassList(parts[i]);
+                    }
+                }
+            }
+
+            return lbl;
+        }
+
+        private static Button MakeButton(string text, string classes, Action onClick)
+        {
+            var btn = onClick != null ? new Button(onClick) : new Button();
+            btn.text = text;
+            if (!string.IsNullOrEmpty(classes))
+            {
+                var parts = classes.Split(' ');
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(parts[i]))
+                    {
+                        btn.AddToClassList(parts[i]);
+                    }
+                }
+            }
+
+            return btn;
+        }
+
+        private static string FormatSigned(int value)
+        {
+            return value >= 0 ? "+" + value : value.ToString();
         }
     }
 }

@@ -1,3 +1,4 @@
+#nullable enable
 namespace Realities.Core.Duel
 {
     public sealed class ActionResult

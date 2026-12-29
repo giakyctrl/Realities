@@ -230,16 +230,16 @@ namespace Realities.Unity.Duel
                 "TitleShadow",
                 new Vector3(titleOffsetX + 0.0014f, CardHeight * 0.412f - 0.0014f, faceZ + 0.0004f),
                 titleStr,
-                48,
-                0.00255f,
+                96,
+                0.001275f,
                 new Color(0.04f, 0.04f, 0.06f, 0.92f)
             );
             _titleText = CreateText(
                 "TitleText",
                 new Vector3(titleOffsetX, CardHeight * 0.412f, faceZ),
                 titleStr,
-                48,
-                0.00255f,
+                96,
+                0.001275f,
                 new Color(0.99f, 0.97f, 0.92f)
             );
 
@@ -253,16 +253,16 @@ namespace Realities.Unity.Duel
                         faceZ + 0.0004f
                     ),
                     "ATK " + def.Attack,
-                    48,
-                    0.00255f,
+                    96,
+                    0.001275f,
                     new Color(0.05f, 0.04f, 0.05f, 0.95f)
                 );
                 _atkText = CreateText(
                     "AtkText",
                     new Vector3(-CardWidth * 0.225f, -CardHeight * 0.402f, faceZ),
                     "ATK " + def.Attack,
-                    48,
-                    0.00255f,
+                    96,
+                    0.001275f,
                     Color.white
                 );
                 _defShadow = CreateText(
@@ -273,16 +273,16 @@ namespace Realities.Unity.Duel
                         faceZ + 0.0004f
                     ),
                     "DEF " + def.Defense,
-                    48,
-                    0.00255f,
+                    96,
+                    0.001275f,
                     new Color(0.05f, 0.04f, 0.05f, 0.95f)
                 );
                 _defText = CreateText(
                     "DefText",
                     new Vector3(CardWidth * 0.225f, -CardHeight * 0.402f, faceZ),
                     "DEF " + def.Defense,
-                    48,
-                    0.00255f,
+                    96,
+                    0.001275f,
                     Color.white
                 );
 
@@ -290,8 +290,8 @@ namespace Realities.Unity.Duel
                     "TransformBadge",
                     new Vector3(0f, -CardHeight * 0.296f, faceZ),
                     def.TransformOptionIds.Count > 0 ? "⟲ ANELLO" : string.Empty,
-                    40,
-                    0.0022f,
+                    80,
+                    0.0011f,
                     new Color(0.42f, 1.0f, 0.68f)
                 );
             }
@@ -301,8 +301,8 @@ namespace Realities.Unity.Duel
                     "TypeText",
                     new Vector3(0f, -CardHeight * 0.402f, faceZ),
                     "MAGIA",
-                    48,
-                    0.0028f,
+                    96,
+                    0.0014f,
                     new Color(0.99f, 0.95f, 0.84f)
                 );
             }
