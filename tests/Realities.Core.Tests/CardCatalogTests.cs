@@ -41,6 +41,38 @@ namespace Realities.Core.Tests
         }
 
         [Test]
+        public void UnityStreamingAssetsStarterPackMatchesDataStarterPack()
+        {
+            var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+            while (
+                directory != null && !File.Exists(Path.Combine(directory.FullName, "Realities.sln"))
+            )
+            {
+                directory = directory.Parent;
+            }
+
+            Assert.That(
+                directory,
+                Is.Not.Null,
+                "Could not locate repository root (Realities.sln)."
+            );
+            var repoRoot = directory!.FullName;
+            var dataPath = Path.Combine(repoRoot, "data", "cards", "starter_pack.json");
+            var unityPath = Path.Combine(
+                repoRoot,
+                "unity",
+                "Assets",
+                "StreamingAssets",
+                "Cards",
+                "starter_pack.json"
+            );
+
+            Assert.That(File.Exists(dataPath), Is.True, $"Missing {dataPath}");
+            Assert.That(File.Exists(unityPath), Is.True, $"Missing {unityPath}");
+            Assert.That(File.ReadAllText(unityPath), Is.EqualTo(File.ReadAllText(dataPath)));
+        }
+
+        [Test]
         public void RejectsDuplicateCardIdsAcrossPacks()
         {
             var path = Path.Combine(

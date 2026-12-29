@@ -8,7 +8,7 @@ namespace Realities.Core.Duel
     {
         private readonly List<CardInstance> _deck = new List<CardInstance>();
         private readonly List<CardInstance> _hand = new List<CardInstance>();
-        private readonly FieldCharacter?[] _characterZones;
+        private readonly FieldCharacter?[] _benchZones;
         private readonly CardInstance?[] _supportZones;
         private readonly List<CardInstance> _graveyard = new List<CardInstance>();
         private readonly List<CardInstance> _banished = new List<CardInstance>();
@@ -17,19 +17,19 @@ namespace Realities.Core.Duel
             PlayerId playerId,
             string playerName,
             int startingLifePoints,
-            int characterZoneCount,
+            int benchZoneCount,
             int supportZoneCount
         )
         {
             PlayerId = playerId;
             PlayerName = playerName ?? throw new ArgumentNullException(nameof(playerName));
             LifePoints = startingLifePoints;
-            _characterZones = new FieldCharacter?[characterZoneCount];
+            _benchZones = new FieldCharacter?[benchZoneCount];
             _supportZones = new CardInstance?[supportZoneCount];
 
             Deck = new ReadOnlyCollection<CardInstance>(_deck);
             Hand = new ReadOnlyCollection<CardInstance>(_hand);
-            CharacterZones = Array.AsReadOnly(_characterZones);
+            BenchZones = Array.AsReadOnly(_benchZones);
             SupportZones = Array.AsReadOnly(_supportZones);
             Graveyard = new ReadOnlyCollection<CardInstance>(_graveyard);
             Banished = new ReadOnlyCollection<CardInstance>(_banished);
@@ -40,19 +40,22 @@ namespace Realities.Core.Duel
         public int LifePoints { get; internal set; }
         public IReadOnlyList<CardInstance> Deck { get; }
         public IReadOnlyList<CardInstance> Hand { get; }
-        public IReadOnlyList<FieldCharacter?> CharacterZones { get; }
+        public FieldCharacter? ActiveCharacter { get; internal set; }
+        public IReadOnlyList<FieldCharacter?> BenchZones { get; }
         public IReadOnlyList<CardInstance?> SupportZones { get; }
         public IReadOnlyList<CardInstance> Graveyard { get; }
         public IReadOnlyList<CardInstance> Banished { get; }
+        public bool HasDrawnThisTurn { get; internal set; }
         public int NormalSummonsUsedThisTurn { get; internal set; }
+        public int SwitchesUsedThisTurn { get; internal set; }
 
-        public bool HasAnyCharacters
+        public bool HasAnyBenchCharacters
         {
             get
             {
-                for (var i = 0; i < _characterZones.Length; i++)
+                for (var i = 0; i < _benchZones.Length; i++)
                 {
-                    if (_characterZones[i] != null)
+                    if (_benchZones[i] != null)
                     {
                         return true;
                     }
@@ -62,29 +65,57 @@ namespace Realities.Core.Duel
             }
         }
 
-        public FieldCharacter? GetCharacter(int zoneIndex)
+        public bool HasAnyCharacters => ActiveCharacter != null || HasAnyBenchCharacters;
+
+        public FieldCharacter? GetBenchCharacter(int benchIndex)
         {
-            if (zoneIndex < 0 || zoneIndex >= _characterZones.Length)
+            if (benchIndex < 0 || benchIndex >= _benchZones.Length)
             {
                 return null;
             }
 
-            return _characterZones[zoneIndex];
+            return _benchZones[benchIndex];
+        }
+
+        public FieldCharacter? GetCharacter(FieldSlot slot)
+        {
+            return slot.IsActive ? ActiveCharacter : GetBenchCharacter(slot.BenchIndex);
         }
 
         internal List<CardInstance> InternalDeck => _deck;
         internal List<CardInstance> InternalHand => _hand;
-        internal FieldCharacter?[] InternalCharacterZones => _characterZones;
+        internal FieldCharacter?[] InternalBenchZones => _benchZones;
         internal CardInstance?[] InternalSupportZones => _supportZones;
         internal List<CardInstance> InternalGraveyard => _graveyard;
         internal List<CardInstance> InternalBanished => _banished;
 
+        internal void SetCharacter(FieldSlot slot, FieldCharacter? character)
+        {
+            if (slot.IsActive)
+            {
+                ActiveCharacter = character;
+            }
+            else
+            {
+                _benchZones[slot.BenchIndex] = character;
+            }
+        }
+
         internal void ResetTurnFlags()
         {
+            HasDrawnThisTurn = false;
             NormalSummonsUsedThisTurn = 0;
-            for (var i = 0; i < _characterZones.Length; i++)
+            SwitchesUsedThisTurn = 0;
+
+            if (ActiveCharacter != null)
             {
-                var character = _characterZones[i];
+                ActiveCharacter.HasAttackedThisTurn = false;
+                ActiveCharacter.HasChangedPositionThisTurn = false;
+            }
+
+            for (var i = 0; i < _benchZones.Length; i++)
+            {
+                var character = _benchZones[i];
                 if (character != null)
                 {
                     character.HasAttackedThisTurn = false;

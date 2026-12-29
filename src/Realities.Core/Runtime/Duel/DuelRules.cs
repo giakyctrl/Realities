@@ -7,14 +7,15 @@ namespace Realities.Core.Duel
     {
         public DuelRules(
             int startingLifePoints = 4000,
-            int characterZoneCount = 3,
+            int benchZoneCount = 3,
             int supportZoneCount = 3,
             int startingHandSize = 4,
             int minDeckSize = 20,
             int maxDeckSize = 30,
             bool enforceDeckSize = true,
             int normalSummonsPerTurn = 1,
-            bool firstPlayerSkipsDraw = true,
+            int switchesPerTurn = 1,
+            bool firstPlayerSkipsDraw = false,
             bool firstPlayerSkipsBattle = true,
             int oneTributeMinLevel = 5,
             int twoTributeMinLevel = 7
@@ -25,9 +26,9 @@ namespace Realities.Core.Duel
                 throw new ArgumentOutOfRangeException(nameof(startingLifePoints));
             }
 
-            if (characterZoneCount <= 0)
+            if (benchZoneCount < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(characterZoneCount));
+                throw new ArgumentOutOfRangeException(nameof(benchZoneCount));
             }
 
             if (supportZoneCount < 0)
@@ -50,19 +51,25 @@ namespace Realities.Core.Duel
                 throw new ArgumentOutOfRangeException(nameof(normalSummonsPerTurn));
             }
 
+            if (switchesPerTurn < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(switchesPerTurn));
+            }
+
             if (oneTributeMinLevel <= 0 || twoTributeMinLevel <= oneTributeMinLevel)
             {
                 throw new ArgumentOutOfRangeException(nameof(oneTributeMinLevel));
             }
 
             StartingLifePoints = startingLifePoints;
-            CharacterZoneCount = characterZoneCount;
+            BenchZoneCount = benchZoneCount;
             SupportZoneCount = supportZoneCount;
             StartingHandSize = startingHandSize;
             MinDeckSize = minDeckSize;
             MaxDeckSize = maxDeckSize;
             EnforceDeckSize = enforceDeckSize;
             NormalSummonsPerTurn = normalSummonsPerTurn;
+            SwitchesPerTurn = switchesPerTurn;
             FirstPlayerSkipsDraw = firstPlayerSkipsDraw;
             FirstPlayerSkipsBattle = firstPlayerSkipsBattle;
             OneTributeMinLevel = oneTributeMinLevel;
@@ -72,14 +79,15 @@ namespace Realities.Core.Duel
         public static DuelRules SpeedDuel { get; } =
             new DuelRules(
                 startingLifePoints: 4000,
-                characterZoneCount: 3,
+                benchZoneCount: 3,
                 supportZoneCount: 3,
                 startingHandSize: 4,
                 minDeckSize: 20,
                 maxDeckSize: 30,
                 enforceDeckSize: true,
                 normalSummonsPerTurn: 1,
-                firstPlayerSkipsDraw: true,
+                switchesPerTurn: 1,
+                firstPlayerSkipsDraw: false,
                 firstPlayerSkipsBattle: true,
                 oneTributeMinLevel: 5,
                 twoTributeMinLevel: 7
@@ -88,27 +96,29 @@ namespace Realities.Core.Duel
         public static DuelRules Classic { get; } =
             new DuelRules(
                 startingLifePoints: 8000,
-                characterZoneCount: 5,
+                benchZoneCount: 4,
                 supportZoneCount: 5,
                 startingHandSize: 5,
                 minDeckSize: 40,
                 maxDeckSize: 60,
                 enforceDeckSize: true,
                 normalSummonsPerTurn: 1,
-                firstPlayerSkipsDraw: true,
+                switchesPerTurn: 1,
+                firstPlayerSkipsDraw: false,
                 firstPlayerSkipsBattle: true,
                 oneTributeMinLevel: 5,
                 twoTributeMinLevel: 7
             );
 
         public int StartingLifePoints { get; }
-        public int CharacterZoneCount { get; }
+        public int BenchZoneCount { get; }
         public int SupportZoneCount { get; }
         public int StartingHandSize { get; }
         public int MinDeckSize { get; }
         public int MaxDeckSize { get; }
         public bool EnforceDeckSize { get; }
         public int NormalSummonsPerTurn { get; }
+        public int SwitchesPerTurn { get; }
         public bool FirstPlayerSkipsDraw { get; }
         public bool FirstPlayerSkipsBattle { get; }
         public int OneTributeMinLevel { get; }

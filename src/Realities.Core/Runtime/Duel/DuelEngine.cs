@@ -103,10 +103,10 @@ namespace Realities.Core.Duel
                 )
             );
 
-            engine.DrawStartingHand(PlayerId.PlayerOne);
+            engine.DrawCards(PlayerId.PlayerOne, rules.StartingHandSize);
             if (engine.Status == DuelStatus.InProgress)
             {
-                engine.DrawStartingHand(PlayerId.PlayerTwo);
+                engine.DrawCards(PlayerId.PlayerTwo, rules.StartingHandSize);
             }
 
             if (engine.Status == DuelStatus.InProgress)
@@ -120,16 +120,11 @@ namespace Realities.Core.Duel
                     )
                 );
 
-                if (!engine.Rules.FirstPlayerSkipsDraw)
+                if (engine.Rules.FirstPlayerSkipsDraw)
                 {
-                    engine.DrawCards(engine.ActivePlayer, 1);
+                    engine.GetBoard(engine.ActivePlayer).HasDrawnThisTurn = true;
+                    engine.TransitionPhase(DuelPhase.Main);
                 }
-            }
-
-            if (engine.Status == DuelStatus.InProgress)
-            {
-                engine.TransitionPhase(DuelPhase.Standby);
-                engine.TransitionPhase(DuelPhase.Main1);
             }
 
             return engine;
@@ -140,12 +135,89 @@ namespace Realities.Core.Duel
             return _boards[(int)player];
         }
 
-        public ActionResult NormalSummon(
+        public ActionResult DrawCard(PlayerId player)
+        {
+            if (Status == DuelStatus.Finished)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.DuelAlreadyFinished,
+                    "The duel has already finished."
+                );
+            }
+
+            if (player != ActivePlayer)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.NotActivePlayer,
+                    "It is not this player's turn."
+                );
+            }
+
+            if (CurrentPhase != DuelPhase.Draw)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidPhase,
+                    "You can only draw your turn card during the Draw phase."
+                );
+            }
+
+            DrawCards(player, 1);
+            if (Status == DuelStatus.InProgress)
+            {
+                GetBoard(player).HasDrawnThisTurn = true;
+                TransitionPhase(DuelPhase.Main);
+            }
+
+            return ActionResult.Ok();
+        }
+
+        public ActionResult SummonToActive(
             PlayerId player,
             int handCardInstanceId,
-            int targetZoneIndex,
             BattlePosition position = BattlePosition.FaceUpAttack,
-            IReadOnlyList<int>? tributeZoneIndices = null
+            IReadOnlyList<FieldSlot>? tributeSlots = null
+        )
+        {
+            return SummonCharacter(
+                player,
+                handCardInstanceId,
+                FieldSlot.Active,
+                position,
+                tributeSlots
+            );
+        }
+
+        public ActionResult SummonToBench(
+            PlayerId player,
+            int handCardInstanceId,
+            int benchIndex,
+            BattlePosition position = BattlePosition.FaceUpAttack,
+            IReadOnlyList<FieldSlot>? tributeSlots = null
+        )
+        {
+            if (benchIndex < 0 || benchIndex >= Rules.BenchZoneCount)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Bench index {benchIndex} is out of range."
+                );
+            }
+
+            return SummonCharacter(
+                player,
+                handCardInstanceId,
+                FieldSlot.Bench(benchIndex),
+                position,
+                tributeSlots
+            );
+        }
+
+        public ActionResult SummonCharacter(
+            PlayerId player,
+            int handCardInstanceId,
+            FieldSlot targetSlot,
+            BattlePosition position = BattlePosition.FaceUpAttack,
+            IReadOnlyList<FieldSlot>? tributeSlots = null
         )
         {
             var guard = ValidateActiveMainPhase(player);
@@ -177,7 +249,7 @@ namespace Realities.Core.Duel
             {
                 return ActionResult.Fail(
                     ActionErrorCode.InvalidCardType,
-                    "Only character cards can be normal summoned."
+                    "Only character cards can be summoned."
                 );
             }
 
@@ -188,20 +260,20 @@ namespace Realities.Core.Duel
             {
                 return ActionResult.Fail(
                     ActionErrorCode.InvalidPosition,
-                    "Normal summon position must be FaceUpAttack or FaceDownDefense."
+                    "Summon position must be FaceUpAttack or FaceDownDefense."
                 );
             }
 
-            if (!IsValidCharacterZone(targetZoneIndex))
+            if (!IsValidSlot(targetSlot))
             {
                 return ActionResult.Fail(
                     ActionErrorCode.InvalidZoneIndex,
-                    $"Target zone index {targetZoneIndex} is out of range."
+                    $"Target slot {targetSlot} is out of range."
                 );
             }
 
             var requiredTributes = Rules.GetRequiredTributes(card.Definition);
-            var tributes = tributeZoneIndices ?? Array.Empty<int>();
+            var tributes = tributeSlots ?? Array.Empty<FieldSlot>();
             if (tributes.Count != requiredTributes)
             {
                 return ActionResult.Fail(
@@ -210,54 +282,54 @@ namespace Realities.Core.Duel
                 );
             }
 
-            var seenZones = new HashSet<int>();
+            var seenSlots = new HashSet<FieldSlot>();
             var targetWillBeFreed = false;
             for (var i = 0; i < tributes.Count; i++)
             {
-                var tributeZone = tributes[i];
-                if (!IsValidCharacterZone(tributeZone))
+                var tributeSlot = tributes[i];
+                if (!IsValidSlot(tributeSlot))
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidZoneIndex,
-                        $"Tribute zone index {tributeZone} is out of range."
+                        $"Tribute slot {tributeSlot} is out of range."
                     );
                 }
 
-                if (!seenZones.Add(tributeZone))
+                if (!seenSlots.Add(tributeSlot))
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.DuplicateTributeTarget,
-                        $"Tribute zone index {tributeZone} was specified more than once."
+                        $"Tribute slot {tributeSlot} was specified more than once."
                     );
                 }
 
-                if (board.InternalCharacterZones[tributeZone] == null)
+                if (board.GetCharacter(tributeSlot) == null)
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidTributeTarget,
-                        $"Tribute zone {tributeZone} does not contain a character."
+                        $"Tribute slot {tributeSlot} does not contain a character."
                     );
                 }
 
-                if (tributeZone == targetZoneIndex)
+                if (tributeSlot == targetSlot)
                 {
                     targetWillBeFreed = true;
                 }
             }
 
-            if (board.InternalCharacterZones[targetZoneIndex] != null && !targetWillBeFreed)
+            if (board.GetCharacter(targetSlot) != null && !targetWillBeFreed)
             {
                 return ActionResult.Fail(
                     ActionErrorCode.ZoneOccupied,
-                    $"Target zone {targetZoneIndex} is already occupied."
+                    $"Target slot {targetSlot} is already occupied."
                 );
             }
 
             for (var i = 0; i < tributes.Count; i++)
             {
-                var tributeZone = tributes[i];
-                var sacrificed = board.InternalCharacterZones[tributeZone]!;
-                board.InternalCharacterZones[tributeZone] = null;
+                var tributeSlot = tributes[i];
+                var sacrificed = board.GetCharacter(tributeSlot)!;
+                board.SetCharacter(tributeSlot, null);
                 board.InternalGraveyard.Add(sacrificed.Card);
                 EmitEvent(
                     new CardTributedEvent(
@@ -265,7 +337,7 @@ namespace Realities.Core.Duel
                         TurnNumber,
                         CurrentPhase,
                         player,
-                        tributeZone,
+                        tributeSlot,
                         sacrificed.Card.InstanceId,
                         sacrificed.Card.Definition.Id
                     )
@@ -274,7 +346,7 @@ namespace Realities.Core.Duel
 
             board.InternalHand.RemoveAt(handIndex);
             var summoned = new FieldCharacter(card, position, TurnNumber);
-            board.InternalCharacterZones[targetZoneIndex] = summoned;
+            board.SetCharacter(targetSlot, summoned);
             board.NormalSummonsUsedThisTurn++;
 
             EmitEvent(
@@ -283,7 +355,7 @@ namespace Realities.Core.Duel
                     TurnNumber,
                     CurrentPhase,
                     player,
-                    targetZoneIndex,
+                    targetSlot,
                     card.InstanceId,
                     card.Definition.Id,
                     position,
@@ -293,12 +365,7 @@ namespace Realities.Core.Duel
 
             if (position == BattlePosition.FaceUpAttack)
             {
-                ExecuteEffects(
-                    player,
-                    card.Definition.Effects,
-                    EffectTrigger.OnSummon,
-                    targetZoneIndex
-                );
+                ExecuteEffects(player, card.Definition.Effects, EffectTrigger.OnSummon, targetSlot);
 
                 if (Status == DuelStatus.InProgress && tributes.Count > 0)
                 {
@@ -306,7 +373,7 @@ namespace Realities.Core.Duel
                         player,
                         card.Definition.Effects,
                         EffectTrigger.OnTributeSummon,
-                        targetZoneIndex
+                        targetSlot
                     );
                 }
             }
@@ -314,9 +381,123 @@ namespace Realities.Core.Duel
             return ActionResult.Ok();
         }
 
+        public ActionResult PromoteFromBench(PlayerId player, int benchIndex)
+        {
+            var guard = ValidateActiveMainPhase(player);
+            if (!guard.Success)
+            {
+                return guard;
+            }
+
+            var board = GetBoard(player);
+            if (board.ActiveCharacter != null)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.ActiveSlotOccupied,
+                    "The Active slot is already occupied. Use SwitchActiveWithBench instead."
+                );
+            }
+
+            if (benchIndex < 0 || benchIndex >= Rules.BenchZoneCount)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Bench index {benchIndex} is out of range."
+                );
+            }
+
+            var candidate = board.InternalBenchZones[benchIndex];
+            if (candidate == null)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.CharacterNotFound,
+                    $"No character found in Bench[{benchIndex}]."
+                );
+            }
+
+            board.InternalBenchZones[benchIndex] = null;
+            board.ActiveCharacter = candidate;
+
+            EmitEvent(
+                new CharacterPromotedEvent(
+                    NextSequence(),
+                    TurnNumber,
+                    CurrentPhase,
+                    player,
+                    benchIndex,
+                    candidate.Card.InstanceId,
+                    candidate.Card.Definition.Id
+                )
+            );
+
+            return ActionResult.Ok();
+        }
+
+        public ActionResult SwitchActiveWithBench(PlayerId player, int benchIndex)
+        {
+            var guard = ValidateActiveMainPhase(player);
+            if (!guard.Success)
+            {
+                return guard;
+            }
+
+            var board = GetBoard(player);
+            if (board.ActiveCharacter == null)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.ActiveSlotEmpty,
+                    "The Active slot is empty. Use PromoteFromBench instead."
+                );
+            }
+
+            if (benchIndex < 0 || benchIndex >= Rules.BenchZoneCount)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.InvalidZoneIndex,
+                    $"Bench index {benchIndex} is out of range."
+                );
+            }
+
+            var benchCharacter = board.InternalBenchZones[benchIndex];
+            if (benchCharacter == null)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.CharacterNotFound,
+                    $"No character found in Bench[{benchIndex}]."
+                );
+            }
+
+            if (board.SwitchesUsedThisTurn >= Rules.SwitchesPerTurn)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.SwitchLimitReached,
+                    "Active/Bench switch limit reached for this turn."
+                );
+            }
+
+            var previousActive = board.ActiveCharacter;
+            board.ActiveCharacter = benchCharacter;
+            board.InternalBenchZones[benchIndex] = previousActive;
+            board.SwitchesUsedThisTurn++;
+
+            EmitEvent(
+                new ActiveSwitchedEvent(
+                    NextSequence(),
+                    TurnNumber,
+                    CurrentPhase,
+                    player,
+                    benchIndex,
+                    previousActive.Card.InstanceId,
+                    benchCharacter.Card.InstanceId
+                )
+            );
+
+            return ActionResult.Ok();
+        }
+
         public ActionResult ChangePosition(
             PlayerId player,
-            int zoneIndex,
+            FieldSlot slot,
             BattlePosition newPosition
         )
         {
@@ -326,21 +507,21 @@ namespace Realities.Core.Duel
                 return guard;
             }
 
-            if (!IsValidCharacterZone(zoneIndex))
+            if (!IsValidSlot(slot))
             {
                 return ActionResult.Fail(
                     ActionErrorCode.InvalidZoneIndex,
-                    $"Zone index {zoneIndex} is out of range."
+                    $"Slot {slot} is out of range."
                 );
             }
 
             var board = GetBoard(player);
-            var character = board.InternalCharacterZones[zoneIndex];
+            var character = board.GetCharacter(slot);
             if (character == null)
             {
                 return ActionResult.Fail(
                     ActionErrorCode.CharacterNotFound,
-                    $"No character found in zone {zoneIndex}."
+                    $"No character found in slot {slot}."
                 );
             }
 
@@ -378,7 +559,7 @@ namespace Realities.Core.Duel
                     TurnNumber,
                     CurrentPhase,
                     player,
-                    zoneIndex,
+                    slot,
                     character.Card.InstanceId,
                     previousPosition,
                     newPosition
@@ -391,7 +572,7 @@ namespace Realities.Core.Duel
         public ActionResult ActivateSpell(
             PlayerId player,
             int handCardInstanceId,
-            int? targetFriendlyZoneIndex = null
+            FieldSlot? targetFriendlySlot = null
         )
         {
             var guard = ValidateActiveMainPhase(player);
@@ -432,7 +613,7 @@ namespace Realities.Core.Duel
 
             if (requiresFriendlyTarget)
             {
-                if (!targetFriendlyZoneIndex.HasValue)
+                if (!targetFriendlySlot.HasValue)
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidTarget,
@@ -440,19 +621,19 @@ namespace Realities.Core.Duel
                     );
                 }
 
-                if (!IsValidCharacterZone(targetFriendlyZoneIndex.Value))
+                if (!IsValidSlot(targetFriendlySlot.Value))
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidZoneIndex,
-                        $"Target zone index {targetFriendlyZoneIndex.Value} is out of range."
+                        $"Target slot {targetFriendlySlot.Value} is out of range."
                     );
                 }
 
-                if (board.InternalCharacterZones[targetFriendlyZoneIndex.Value] == null)
+                if (board.GetCharacter(targetFriendlySlot.Value) == null)
                 {
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidTarget,
-                        $"Target zone {targetFriendlyZoneIndex.Value} does not contain a character."
+                        $"Target slot {targetFriendlySlot.Value} does not contain a character."
                     );
                 }
             }
@@ -466,7 +647,7 @@ namespace Realities.Core.Duel
                     player,
                     card.InstanceId,
                     card.Definition.Id,
-                    targetFriendlyZoneIndex
+                    targetFriendlySlot
                 )
             );
 
@@ -474,18 +655,34 @@ namespace Realities.Core.Duel
                 player,
                 card.Definition.Effects,
                 EffectTrigger.OnActivate,
-                targetFriendlyZoneIndex
+                targetFriendlySlot
             );
 
             board.InternalGraveyard.Add(card);
             return ActionResult.Ok();
         }
 
-        public ActionResult DeclareAttack(
-            PlayerId player,
-            int attackerZoneIndex,
-            int? defenderZoneIndex = null
-        )
+        public ActionResult EnterBattlePhase(PlayerId player)
+        {
+            var guard = ValidateActiveMainPhase(player);
+            if (!guard.Success)
+            {
+                return guard;
+            }
+
+            if (TurnNumber == 1 && Rules.FirstPlayerSkipsBattle)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.BattleNotAllowedOnFirstTurn,
+                    "Attacks are not allowed on the first turn of the duel."
+                );
+            }
+
+            TransitionPhase(DuelPhase.Battle);
+            return ActionResult.Ok();
+        }
+
+        public ActionResult DeclareAttack(PlayerId player)
         {
             if (Status == DuelStatus.Finished)
             {
@@ -519,21 +716,13 @@ namespace Realities.Core.Duel
                 );
             }
 
-            if (!IsValidCharacterZone(attackerZoneIndex))
-            {
-                return ActionResult.Fail(
-                    ActionErrorCode.InvalidZoneIndex,
-                    $"Attacker zone index {attackerZoneIndex} is out of range."
-                );
-            }
-
             var attackerBoard = GetBoard(player);
-            var attacker = attackerBoard.InternalCharacterZones[attackerZoneIndex];
+            var attacker = attackerBoard.ActiveCharacter;
             if (attacker == null)
             {
                 return ActionResult.Fail(
-                    ActionErrorCode.CharacterNotFound,
-                    $"No attacking character found in zone {attackerZoneIndex}."
+                    ActionErrorCode.ActiveSlotEmpty,
+                    "You need an Active character to declare an attack."
                 );
             }
 
@@ -541,7 +730,7 @@ namespace Realities.Core.Duel
             {
                 return ActionResult.Fail(
                     ActionErrorCode.CannotAttackInDefense,
-                    "Only characters in FaceUpAttack position can attack."
+                    "Only an Active character in FaceUpAttack position can attack."
                 );
             }
 
@@ -549,23 +738,16 @@ namespace Realities.Core.Duel
             {
                 return ActionResult.Fail(
                     ActionErrorCode.AlreadyAttacked,
-                    "This character has already attacked this turn."
+                    "Your Active character has already attacked this turn."
                 );
             }
 
             var opponent = player.Opponent();
             var defenderBoard = GetBoard(opponent);
+            var defender = defenderBoard.ActiveCharacter;
 
-            if (!defenderZoneIndex.HasValue)
+            if (defender == null)
             {
-                if (defenderBoard.HasAnyCharacters)
-                {
-                    return ActionResult.Fail(
-                        ActionErrorCode.DirectAttackBlocked,
-                        "Cannot attack directly while the opponent controls a character."
-                    );
-                }
-
                 attacker.HasAttackedThisTurn = true;
                 EmitEvent(
                     new AttackDeclaredEvent(
@@ -573,9 +755,8 @@ namespace Realities.Core.Duel
                         TurnNumber,
                         CurrentPhase,
                         player,
-                        attackerZoneIndex,
                         attacker.Card.InstanceId,
-                        null,
+                        true,
                         null
                     )
                 );
@@ -592,8 +773,7 @@ namespace Realities.Core.Duel
                         TurnNumber,
                         CurrentPhase,
                         player,
-                        attackerZoneIndex,
-                        null,
+                        true,
                         false,
                         false,
                         0,
@@ -605,23 +785,6 @@ namespace Realities.Core.Duel
                 return ActionResult.Ok();
             }
 
-            if (!IsValidCharacterZone(defenderZoneIndex.Value))
-            {
-                return ActionResult.Fail(
-                    ActionErrorCode.InvalidZoneIndex,
-                    $"Defender zone index {defenderZoneIndex.Value} is out of range."
-                );
-            }
-
-            var defender = defenderBoard.InternalCharacterZones[defenderZoneIndex.Value];
-            if (defender == null)
-            {
-                return ActionResult.Fail(
-                    ActionErrorCode.CharacterNotFound,
-                    $"No defending character found in zone {defenderZoneIndex.Value}."
-                );
-            }
-
             attacker.HasAttackedThisTurn = true;
             EmitEvent(
                 new AttackDeclaredEvent(
@@ -629,9 +792,8 @@ namespace Realities.Core.Duel
                     TurnNumber,
                     CurrentPhase,
                     player,
-                    attackerZoneIndex,
                     attacker.Card.InstanceId,
-                    defenderZoneIndex.Value,
+                    false,
                     defender.Card.InstanceId
                 )
             );
@@ -645,7 +807,7 @@ namespace Realities.Core.Duel
                         TurnNumber,
                         CurrentPhase,
                         opponent,
-                        defenderZoneIndex.Value,
+                        FieldSlot.Active,
                         defender.Card.InstanceId,
                         BattlePosition.FaceDownDefense,
                         BattlePosition.FaceUpDefense
@@ -693,12 +855,12 @@ namespace Realities.Core.Duel
 
             if (attackerDestroyed)
             {
-                DestroyCharacter(player, attackerZoneIndex);
+                DestroyCharacter(player, FieldSlot.Active);
             }
 
             if (defenderDestroyed)
             {
-                DestroyCharacter(opponent, defenderZoneIndex.Value);
+                DestroyCharacter(opponent, FieldSlot.Active);
             }
 
             if (damageToAttackerPlayer > 0)
@@ -717,8 +879,7 @@ namespace Realities.Core.Duel
                     TurnNumber,
                     CurrentPhase,
                     player,
-                    attackerZoneIndex,
-                    defenderZoneIndex.Value,
+                    false,
                     attackerDestroyed,
                     defenderDestroyed,
                     damageToAttackerPlayer,
@@ -750,7 +911,9 @@ namespace Realities.Core.Duel
 
             switch (CurrentPhase)
             {
-                case DuelPhase.Main1:
+                case DuelPhase.Draw:
+                    return DrawCard(player);
+                case DuelPhase.Main:
                     if (TurnNumber == 1 && Rules.FirstPlayerSkipsBattle)
                     {
                         TransitionPhase(DuelPhase.End);
@@ -762,9 +925,6 @@ namespace Realities.Core.Duel
 
                     break;
                 case DuelPhase.Battle:
-                    TransitionPhase(DuelPhase.Main2);
-                    break;
-                case DuelPhase.Main2:
                     TransitionPhase(DuelPhase.End);
                     break;
                 case DuelPhase.End:
@@ -773,7 +933,7 @@ namespace Realities.Core.Duel
                 default:
                     return ActionResult.Fail(
                         ActionErrorCode.InvalidPhase,
-                        $"Cannot manually advance from phase {CurrentPhase}."
+                        $"Cannot advance from phase {CurrentPhase}."
                     );
             }
 
@@ -795,6 +955,14 @@ namespace Realities.Core.Duel
                 return ActionResult.Fail(
                     ActionErrorCode.NotActivePlayer,
                     "It is not this player's turn."
+                );
+            }
+
+            if (CurrentPhase == DuelPhase.Draw)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.MustDrawFirst,
+                    "Devi prima pescare una carta nella Fase di Pesca."
                 );
             }
 
@@ -839,11 +1007,19 @@ namespace Realities.Core.Duel
                 );
             }
 
-            if (CurrentPhase != DuelPhase.Main1 && CurrentPhase != DuelPhase.Main2)
+            if (CurrentPhase == DuelPhase.Draw)
+            {
+                return ActionResult.Fail(
+                    ActionErrorCode.MustDrawFirst,
+                    "Devi prima pescare una carta nella Fase di Pesca."
+                );
+            }
+
+            if (CurrentPhase != DuelPhase.Main)
             {
                 return ActionResult.Fail(
                     ActionErrorCode.InvalidPhase,
-                    "This action can only be performed during Main1 or Main2."
+                    "This action can only be performed during the Main phase."
                 );
             }
 
@@ -859,13 +1035,6 @@ namespace Realities.Core.Duel
             EmitEvent(new TurnStartedEvent(NextSequence(), TurnNumber, CurrentPhase, ActivePlayer));
 
             TransitionPhase(DuelPhase.Draw);
-            DrawCards(ActivePlayer, 1);
-
-            if (Status == DuelStatus.InProgress)
-            {
-                TransitionPhase(DuelPhase.Standby);
-                TransitionPhase(DuelPhase.Main1);
-            }
         }
 
         private void TransitionPhase(DuelPhase newPhase)
@@ -873,11 +1042,6 @@ namespace Realities.Core.Duel
             var previousPhase = CurrentPhase;
             CurrentPhase = newPhase;
             EmitEvent(new PhaseChangedEvent(NextSequence(), TurnNumber, previousPhase, newPhase));
-        }
-
-        private void DrawStartingHand(PlayerId player)
-        {
-            DrawCards(player, Rules.StartingHandSize);
         }
 
         private void DrawCards(PlayerId player, int count)
@@ -918,7 +1082,7 @@ namespace Realities.Core.Duel
             PlayerId owner,
             IReadOnlyList<CardEffectDefinition> effects,
             EffectTrigger trigger,
-            int? targetFriendlyZoneIndex
+            FieldSlot? targetFriendlySlot
         )
         {
             for (var i = 0; i < effects.Count; i++)
@@ -947,10 +1111,10 @@ namespace Realities.Core.Duel
                         ChangeLifePoints(owner, effect.Amount);
                         break;
                     case EffectActionType.BoostAttack:
-                        if (targetFriendlyZoneIndex.HasValue)
+                        if (targetFriendlySlot.HasValue)
                         {
                             var board = GetBoard(owner);
-                            var target = board.GetCharacter(targetFriendlyZoneIndex.Value);
+                            var target = board.GetCharacter(targetFriendlySlot.Value);
                             if (target != null)
                             {
                                 target.AttackModifier += effect.Amount;
@@ -960,7 +1124,7 @@ namespace Realities.Core.Duel
                                         TurnNumber,
                                         CurrentPhase,
                                         owner,
-                                        targetFriendlyZoneIndex.Value,
+                                        targetFriendlySlot.Value,
                                         target.Card.InstanceId,
                                         effect.Amount,
                                         0,
@@ -976,16 +1140,16 @@ namespace Realities.Core.Duel
             }
         }
 
-        private void DestroyCharacter(PlayerId player, int zoneIndex)
+        private void DestroyCharacter(PlayerId player, FieldSlot slot)
         {
             var board = GetBoard(player);
-            var character = board.InternalCharacterZones[zoneIndex];
+            var character = board.GetCharacter(slot);
             if (character == null)
             {
                 return;
             }
 
-            board.InternalCharacterZones[zoneIndex] = null;
+            board.SetCharacter(slot, null);
             board.InternalGraveyard.Add(character.Card);
             EmitEvent(
                 new CardDestroyedEvent(
@@ -993,7 +1157,7 @@ namespace Realities.Core.Duel
                     TurnNumber,
                     CurrentPhase,
                     player,
-                    zoneIndex,
+                    slot,
                     character.Card.InstanceId,
                     character.Card.Definition.Id
                 )
@@ -1043,9 +1207,10 @@ namespace Realities.Core.Duel
             EmitEvent(new DuelEndedEvent(NextSequence(), TurnNumber, CurrentPhase, winner, reason));
         }
 
-        private bool IsValidCharacterZone(int zoneIndex)
+        private bool IsValidSlot(FieldSlot slot)
         {
-            return zoneIndex >= 0 && zoneIndex < Rules.CharacterZoneCount;
+            return slot.IsActive
+                || (slot.BenchIndex >= 0 && slot.BenchIndex < Rules.BenchZoneCount);
         }
 
         private int NextSequence()
@@ -1087,7 +1252,7 @@ namespace Realities.Core.Duel
                 playerId,
                 setup.Name,
                 rules.StartingLifePoints,
-                rules.CharacterZoneCount,
+                rules.BenchZoneCount,
                 rules.SupportZoneCount
             );
 

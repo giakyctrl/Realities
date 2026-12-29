@@ -17,11 +17,9 @@ namespace Realities.Core.Duel
     public enum DuelPhase
     {
         Draw = 0,
-        Standby = 1,
-        Main1 = 2,
-        Battle = 3,
-        Main2 = 4,
-        End = 5,
+        Main = 1,
+        Battle = 2,
+        End = 3,
     }
 
     public enum BattlePosition
@@ -68,5 +66,9 @@ namespace Realities.Core.Duel
         CannotChangePositionSameTurn = 18,
         PositionAlreadyChanged = 19,
         InvalidTarget = 20,
+        MustDrawFirst = 21,
+        ActiveSlotOccupied = 22,
+        ActiveSlotEmpty = 23,
+        SwitchLimitReached = 24,
     }
 }

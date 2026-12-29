@@ -1,0 +1,16 @@
+{
+  "name": "Realities.Unity",
+  "rootNamespace": "Realities.Unity",
+  "references": [
+    "Realities.Core"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

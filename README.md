@@ -6,16 +6,29 @@ Il motore delle regole (`Realities.Core`) è completamente **data-driven** e pri
 
 ---
 
-## Formato di gioco predefinito (Speed Duel)
+## Campo e fasi del turno
 
-- **Life Points:** `4000` (disponibile anche il preset `DuelRules.Classic` da `8000 LP`, `5+5` zone)
-- **Campo:** `3` zone Personaggio + `3` zone Supporto per giocatore
-- **Mano iniziale:** `4` carte (mazzo `20–30` carte)
+- **Life Points:** `4000` (Speed Duel predefinito; disponibile anche `DuelRules.Classic` da `8000 LP`)
+- **Campo per giocatore:** **`1` slot Carta Attiva** + **`3` slot Panchina** + `3` zone Supporto
 - **Soglie tributo:**
-  - **Livello 1–4:** `0` tributi
-  - **Livello 5–6:** `1` tributo
-  - **Livello 7+:** `2` tributi
-- **Flusso turni:** `Draw → Standby → Main1 → Battle → Main2 → End` (il primo turno salta `Draw` e `Battle`)
+  - **Livello 1–4:** `0` tributi (giocabile direttamente come **Attiva** o in **Panchina**)
+  - **Livello 5–6:** `1` tributo (da Attiva o Panchina)
+  - **Livello 7+:** `2` tributi (da Attiva o Panchina)
+- **Fasi del turno (esplicite):**
+  1. **Fase di Pesca (`Draw`):** peschi `1` carta dal mazzo (anche al primo turno!).
+  2. **Fase Principale (`Main`):** decidi quali carte lasciare in mano, mettere in **Panchina**, evocare come **Carta Attiva** (anche tramite tributi), promuovere/scambiare tra Panchina e Attiva, o attivare carte Magia.
+  3. **Fase di Attacco (`Battle`, opzionale):** attacca con la tua Carta Attiva contro la Carta Attiva avversaria (o attacco diretto se lo slot Attivo nemico è libero). Saltata solo al Turno 1.
+  4. **Fine del Turno (`End`):** passa la mano all'avversario (che riparte dalla propria Fase di Pesca).
+
+---
+
+## Come provarlo subito in Unity (3 passaggi)
+
+La cartella `unity/` è **già collegata automaticamente** al motore `src/Realities.Core` e contiene un prototipo giocabile contro l'AI (`SimpleDuelAi`). Non devi modificare alcun file a mano:
+
+1. **Scarica/aggiorna il progetto sul tuo PC** (da GitHub Desktop premi *Pull origin*, oppure da terminale `git pull`).
+2. **Apri Unity Hub → `Add` / `Add project from disk` → seleziona la cartella `unity/`** dentro `Realities`.
+3. **Premi Play (▶)** in Unity: il prototipo parte subito con **Fase di Pesca → Fase Principale → Fase di Attacco → Fine Turno** contro l'AI.
 
 ---
 
@@ -29,10 +42,17 @@ Realities/
 │       ├── Realities.Core.csproj
 │       └── Runtime/
 │           ├── Realities.Core.asmdef
+│           ├── AI/              # SimpleDuelAi deterministica per duelli contro il computer
 │           ├── Cards/           # Modelli di carte, universi, effetti e CardCatalog validato
-│           ├── Duel/            # DuelEngine, DuelRules, PlayerBoard, combattimento e RNG deterministico
+│           ├── Duel/            # DuelEngine, FieldSlot (Attiva/Panchina), DuelRules, combattimento
 │           ├── Events/          # Flusso eventi immutabile per agganciare animazioni 3D e narrativa
 │           └── Serialization/   # Loader JSON (Newtonsoft.Json) per card pack esterni
+├── unity/                       # Progetto Unity pronto all'uso (già collegato a src/Realities.Core)
+│   ├── Packages/manifest.json
+│   ├── ProjectSettings/ProjectVersion.txt
+│   └── Assets/
+│       ├── Scripts/Duel/        # DuelSessionController, DuelPrototypeHud, DuelPrototypeBootstrap
+│       └── StreamingAssets/Cards/starter_pack.json
 ├── tests/
 │   └── Realities.Core.Tests/    # Suite di test NUnit 3 (.NET 8)
 ├── data/
@@ -57,38 +77,16 @@ Requisiti: **.NET 8 SDK**, **Git LFS** e **CSharpier `1.4.3`**.
 
 ```bash
 # Verifica formattazione C#
-csharpier check src tests
+csharpier check src tests unity/Assets/Scripts
 
 # Formatta automaticamente
-csharpier format src tests
+csharpier format src tests unity/Assets/Scripts
 
 # Build Release (gli artefatti vanno in .artifacts/)
 dotnet build Realities.sln --configuration Release
 
 # Esecuzione test NUnit
 dotnet test Realities.sln --configuration Release --no-build --verbosity normal
-```
-
----
-
-## Integrazione in Unity (UPM locale)
-
-Quando crei il progetto Unity (es. nella sottocartella `unity/` del repository, Unity `2022.3 LTS` o successiva), aggiungi `Realities.Core` come pacchetto locale in `unity/Packages/manifest.json`:
-
-```json
-{
-  "dependencies": {
-    "com.giakyctrl.realities.core": "file:../../src/Realities.Core"
-  }
-}
-```
-
-> Nota: `Directory.Build.props` salva tutti i file `bin/` e `obj/` in `.artifacts/` così la cartella `src/Realities.Core/` rimane pulita e importabile direttamente da Unity senza conflitti.
-
-Prima di committare asset binari Unity (`.fbx`, `.png`, `.wav`, `.mp4`, ecc.), assicurati di avere inizializzato Git LFS:
-
-```bash
-git lfs install
 ```
 
 ---
