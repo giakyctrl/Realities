@@ -1,104 +1,104 @@
 {
   "packId": "realities_starter_01",
   "name": "Realities Starter Multiverse Pack",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "universes": [
     {
       "id": "vanguard_prime",
-      "displayName": "Vanguard Prime",
-      "description": "Difensori cosmici e pionieri tecnologici che proteggono i confini tra le dimensioni.",
+      "displayName": "Terra Nova",
+      "description": "Eroi tecnologici, arrampicatori urbani, guerrieri del tuono e colossi gamma a difesa del multiverso.",
       "accentColorHex": "#3B82F6",
       "terrainName": "Piattaforma Cosmica",
       "terrainAttackBonus": 300,
       "terrainDefenseBonus": 0,
-      "terrainDescription": "I personaggi Vanguard Prime ottengono +300 ATK."
+      "terrainDescription": "I personaggi Terra Nova ottengono +300 ATK."
     },
     {
       "id": "noir_citadel",
-      "displayName": "Noir Citadel",
-      "description": "Vigilanti notturni, investigatori e mistici dell'ombra attivi nelle metropoli piovose.",
+      "displayName": "Metropoli d'Ombra",
+      "description": "Vigilanti gotici, velocisti cremisi, guerriere d'oro e campioni solari tra i grattacieli piovosi.",
       "accentColorHex": "#64748B",
       "terrainName": "Vicolo Piovoso",
       "terrainAttackBonus": 200,
       "terrainDefenseBonus": 300,
-      "terrainDescription": "I personaggi Noir Citadel ottengono +200 ATK e +300 DEF."
+      "terrainDescription": "I personaggi Metropoli d'Ombra ottengono +200 ATK e +300 DEF."
     },
     {
       "id": "toon_rift",
-      "displayName": "Toon Rift",
-      "description": "Burloni animati e spiriti caotici capaci di piegare le regole fisiche con umorismo surreale.",
+      "displayName": "Dimensione Cartone",
+      "description": "Avventurieri, mutaforma dell'Anello Prismatico, samurai temporali ed eroine supersoniche.",
       "accentColorHex": "#F59E0B",
       "terrainName": "Fenditura d'Inchiostro",
       "terrainAttackBonus": 250,
       "terrainDefenseBonus": 250,
-      "terrainDescription": "I personaggi Toon Rift ottengono +250 ATK e +250 DEF."
+      "terrainDescription": "I personaggi Dimensione Cartone ottengono +250 ATK e +250 DEF."
     },
     {
       "id": "abyssal_forge",
-      "displayName": "Abyssal Forge",
-      "description": "Titani dimensionali, macchine d'assedio e conquistatori nati nel cuore delle fratture.",
+      "displayName": "Crogiolo dei Nemici",
+      "description": "Sovrani del caos, demoni d'inchiostro, stregoni corazzati e titani cosmici.",
       "accentColorHex": "#EF4444",
       "terrainName": "Forgia Vulcanica",
       "terrainAttackBonus": 400,
       "terrainDefenseBonus": -100,
-      "terrainDescription": "I personaggi Abyssal Forge ottengono +400 ATK ma -100 DEF."
+      "terrainDescription": "I personaggi Crogiolo dei Nemici ottengono +400 ATK ma -100 DEF."
     }
   ],
   "cards": [
     {
       "id": "vp_orbital_scout",
-      "name": "Esploratrice Orbitale",
+      "name": "Tessitore Urbano",
       "universeId": "vanguard_prime",
       "cardType": "Character",
       "level": 3,
       "attack": 1300,
       "defense": 1100,
-      "tags": ["scout", "tech"],
-      "description": "Un'agile ricognitrice armata di propulsori ionici, ideale come primo tributo.",
+      "tags": ["hero", "agility"],
+      "description": "Arrampicatore mascherato armato di lanciatori di filo sintetico. Ottima carta base (0 Cristalli).",
       "effects": []
     },
     {
       "id": "vp_solar_lancer",
-      "name": "Lanciere Solare",
+      "name": "Ferro Vermiglio",
       "universeId": "vanguard_prime",
       "cardType": "Character",
       "level": 4,
       "attack": 1700,
       "defense": 1200,
-      "tags": ["striker", "cosmic"],
-      "description": "Canalizza impulsi di plasma stellare in rapide cariche frontali.",
+      "tags": ["hero", "armor"],
+      "description": "Genio in armatura scarlatta-oro con reattore toracico ad arco fotonico.",
       "effects": []
     },
     {
       "id": "vp_aegis_commander",
-      "name": "Comandante Aegis",
+      "name": "Martello di Tempesta",
       "universeId": "vanguard_prime",
       "cardType": "Character",
       "level": 5,
       "attack": 2100,
       "defense": 1800,
-      "tags": ["commander", "tech"],
-      "description": "Quando viene evocato tramite tributo, pesca 1 carta.",
+      "tags": ["hero", "thunder"],
+      "description": "Costo: 1 Cristallo. Quando viene evocato offrendo 1 alleato, pesca 1 carta.",
       "effects": [
         {
           "trigger": "OnTributeSummon",
           "action": "DrawCards",
           "amount": 1,
           "requiresFriendlyTarget": false,
-          "description": "Pesca 1 carta dopo l'evocazione tramite tributo."
+          "description": "Pesca 1 carta dopo l'evocazione con Cristallo."
         }
       ]
     },
     {
       "id": "vp_nova_sovereign",
-      "name": "Sovrana Nova",
+      "name": "Colosso Smeraldo",
       "universeId": "vanguard_prime",
       "cardType": "Character",
       "level": 7,
       "attack": 2800,
       "defense": 2400,
-      "tags": ["boss", "cosmic"],
-      "description": "Richiede 2 tributi. Quando viene evocata tramite tributo, infligge 500 danni all'avversario.",
+      "tags": ["boss", "gamma"],
+      "description": "Costo: 2 Cristalli. Quando viene evocato offrendo 2 alleati, infligge 500 danni diretti.",
       "effects": [
         {
           "trigger": "OnTributeSummon",
@@ -111,118 +111,196 @@
     },
     {
       "id": "nc_alley_sleuth",
-      "name": "Segugio dei Vicoli",
+      "name": "Raggio Scarlatto",
       "universeId": "noir_citadel",
       "cardType": "Character",
       "level": 3,
       "attack": 1200,
       "defense": 1600,
-      "tags": ["detective", "stealth"],
-      "description": "Osserva ogni mossa nell'ombra in attesa del momento giusto.",
+      "tags": ["hero", "speed"],
+      "description": "Velocista cremisi avvolto da scie di fulmini dorati che piegano lo spazio urbano.",
       "effects": []
     },
     {
       "id": "nc_clockwork_warden",
-      "name": "Guardiano a Orologeria",
+      "name": "Valchiria d'Oro",
       "universeId": "noir_citadel",
       "cardType": "Character",
       "level": 4,
       "attack": 1000,
       "defense": 2000,
-      "tags": ["guardian", "construct"],
-      "description": "Un baluardo corazzato capace di reggere gli assalti iniziali.",
+      "tags": ["hero", "guardian"],
+      "description": "Guerriera leggendaria con scudo di bronzo invulnerabile e lazo luminoso.",
       "effects": []
     },
     {
       "id": "nc_eclipse_duelist",
-      "name": "Duellante dell'Eclissi",
+      "name": "Spettro Notturno",
       "universeId": "noir_citadel",
       "cardType": "Character",
       "level": 6,
       "attack": 2400,
       "defense": 1700,
-      "tags": ["duelist", "shadow"],
-      "description": "Richiede 1 tributo. Colpisce con precisione chirurgica dalla penombra.",
+      "tags": ["hero", "shadow"],
+      "description": "Costo: 1 Cristallo. Detective mascherato dal mantello scuro che veglia sui tetti piovosi.",
       "effects": []
     },
     {
+      "id": "nc_solar_paragon",
+      "name": "Figlio del Sole",
+      "universeId": "noir_citadel",
+      "cardType": "Character",
+      "level": 8,
+      "attack": 2900,
+      "defense": 2600,
+      "tags": ["boss", "solar"],
+      "description": "Costo: 2 Cristalli. Campione volante nutrito da un sole giallo. Evocazione: +500 LP.",
+      "effects": [
+        {
+          "trigger": "OnTributeSummon",
+          "action": "HealLifePoints",
+          "amount": 500,
+          "requiresFriendlyTarget": false,
+          "description": "Ripristina 500 Life Points."
+        }
+      ]
+    },
+    {
       "id": "tr_elastic_jester",
-      "name": "Giullare Elastico",
+      "name": "Fynn Lama d'Oro",
       "universeId": "toon_rift",
       "cardType": "Character",
       "level": 2,
       "attack": 1100,
       "defense": 1400,
-      "tags": ["trickster", "toon"],
-      "description": "Rimbalza via dagli attacchi troppo seri e apre la strada a evocazioni più grandi.",
+      "tags": ["hero", "adventure"],
+      "description": "Giovane avventuriero dal cappello bianco armato di una scintillante lama dorata.",
+      "effects": []
+    },
+    {
+      "id": "tr_star_spark",
+      "name": "Stella Zefiro",
+      "universeId": "toon_rift",
+      "cardType": "Character",
+      "level": 3,
+      "attack": 1400,
+      "defense": 1300,
+      "tags": ["hero", "flight"],
+      "description": "Piccola eroina supersonica che lascia dietro di sé una scia di stelle lucenti.",
       "effects": []
     },
     {
       "id": "tr_ink_courier",
-      "name": "Corriere d'Inchiostro",
+      "name": "Leo Prisma",
       "universeId": "toon_rift",
       "cardType": "Character",
       "level": 4,
       "attack": 1500,
       "defense": 1500,
-      "tags": ["runner", "toon"],
-      "description": "Attraversa portali disegnati a gessetto con tempismo imprevedibile.",
+      "tags": ["hero", "shapeshifter"],
+      "description": "Indossa l'Anello Prismatico: una volta per turno può trasformarsi in Pyro-Vortex o Diamantide.",
+      "transformOptionIds": ["tr_leo_pyro", "tr_leo_crystal"],
+      "isTransformForm": false,
       "effects": []
     },
     {
+      "id": "tr_leo_pyro",
+      "name": "Pyro-Vortex",
+      "universeId": "toon_rift",
+      "cardType": "Character",
+      "level": 6,
+      "attack": 2100,
+      "defense": 1300,
+      "tags": ["transform", "fire"],
+      "description": "Forma solare dell'Anello Prismatico. Trasformazione: infligge 300 danni all'avversario.",
+      "transformOptionIds": ["tr_leo_crystal", "tr_ink_courier"],
+      "isTransformForm": true,
+      "effects": [
+        {
+          "trigger": "OnTransform",
+          "action": "DealDamage",
+          "amount": 300,
+          "requiresFriendlyTarget": false,
+          "description": "Infligge 300 danni all'avversario trasformandosi in Pyro-Vortex."
+        }
+      ]
+    },
+    {
+      "id": "tr_leo_crystal",
+      "name": "Diamantide",
+      "universeId": "toon_rift",
+      "cardType": "Character",
+      "level": 6,
+      "attack": 1400,
+      "defense": 2300,
+      "tags": ["transform", "crystal"],
+      "description": "Forma cristallina dell'Anello Prismatico. Trasformazione: recuperi 300 LP.",
+      "transformOptionIds": ["tr_leo_pyro", "tr_ink_courier"],
+      "isTransformForm": true,
+      "effects": [
+        {
+          "trigger": "OnTransform",
+          "action": "HealLifePoints",
+          "amount": 300,
+          "requiresFriendlyTarget": false,
+          "description": "Recupera 300 Life Points trasformandosi in Diamantide."
+        }
+      ]
+    },
+    {
       "id": "tr_anvil_maestro",
-      "name": "Maestro dell'Incudine",
+      "name": "Ronin del Tempo",
       "universeId": "toon_rift",
       "cardType": "Character",
       "level": 5,
       "attack": 2200,
       "defense": 1500,
-      "tags": ["inventor", "toon"],
-      "description": "Richiede 1 tributo. Evocazione tramite tributo: infligge 400 danni all'avversario.",
+      "tags": ["hero", "samurai"],
+      "description": "Costo: 1 Cristallo. Samurai errante catapultato nel futuro. Evocazione: 400 danni.",
       "effects": [
         {
           "trigger": "OnTributeSummon",
           "action": "DealDamage",
           "amount": 400,
           "requiresFriendlyTarget": false,
-          "description": "Infligge 400 danni all'avversario con un effetto a sorpresa."
+          "description": "Infligge 400 danni all'avversario con un fendente fulmineo."
         }
       ]
     },
     {
       "id": "af_ember_drone",
-      "name": "Drone di Brace",
+      "name": "Arlecchino Folle",
       "universeId": "abyssal_forge",
       "cardType": "Character",
       "level": 3,
       "attack": 1400,
       "defense": 900,
-      "tags": ["drone", "fire"],
-      "description": "Unità da assalto leggera forgiata in serie nelle fonderie dimensionali.",
+      "tags": ["villain", "chaos"],
+      "description": "Genio del caos in frac viola armato di carte truccate e ghigno teatrale.",
       "effects": []
     },
     {
       "id": "af_basalt_raider",
-      "name": "Predone di Basalto",
+      "name": "Sovrano d'Inchiostro",
       "universeId": "abyssal_forge",
       "cardType": "Character",
       "level": 4,
       "attack": 1650,
       "defense": 1100,
-      "tags": ["raider", "stone"],
-      "description": "Sfonda le difese nemiche con un maglio incandescente.",
+      "tags": ["villain", "shadow"],
+      "description": "Demone mutaforma nato da inchiostro nero e fiamme cremisi.",
       "effects": []
     },
     {
       "id": "af_magma_breaker",
-      "name": "Spaccamagma",
+      "name": "Dottor Maschera",
       "universeId": "abyssal_forge",
       "cardType": "Character",
       "level": 6,
       "attack": 2350,
       "defense": 1900,
-      "tags": ["brute", "fire"],
-      "description": "Richiede 1 tributo. Quando entra tramite tributo, rigenera 400 LP.",
+      "tags": ["villain", "sorcerer"],
+      "description": "Costo: 1 Cristallo. Monarca corazzato di ferro e stregoneria smeraldo. Evocazione: +400 LP.",
       "effects": [
         {
           "trigger": "OnTributeSummon",
@@ -235,14 +313,14 @@
     },
     {
       "id": "af_monolith_titan",
-      "name": "Titano del Monolite",
+      "name": "Titano dell'Eclissi",
       "universeId": "abyssal_forge",
       "cardType": "Character",
       "level": 8,
       "attack": 3000,
       "defense": 2500,
       "tags": ["boss", "titan"],
-      "description": "Richiede 2 tributi. Quando viene evocato tramite tributo, pesca 1 carta.",
+      "description": "Costo: 2 Cristalli. Conquistatore cosmico dal guanto stellare. Evocazione: pesca 1 carta.",
       "effects": [
         {
           "trigger": "OnTributeSummon",
@@ -255,7 +333,7 @@
     },
     {
       "id": "sp_rift_research",
-      "name": "Ricerca della Frattura",
+      "name": "Archivio Multiverso",
       "universeId": "vanguard_prime",
       "cardType": "Spell",
       "level": 0,
@@ -275,7 +353,7 @@
     },
     {
       "id": "sp_overclock_surge",
-      "name": "Scarica di Potenziamento",
+      "name": "Sovraccarico Fotonico",
       "universeId": "vanguard_prime",
       "cardType": "Spell",
       "level": 0,
@@ -295,7 +373,7 @@
     },
     {
       "id": "sp_cometic_spark",
-      "name": "Scintilla Cometaria",
+      "name": "Raggio Stellare",
       "universeId": "abyssal_forge",
       "cardType": "Spell",
       "level": 0,
@@ -315,7 +393,7 @@
     },
     {
       "id": "sp_lantern_tonic",
-      "name": "Tonico della Lanterna",
+      "name": "Elisir del Covo",
       "universeId": "toon_rift",
       "cardType": "Spell",
       "level": 0,
@@ -342,7 +420,7 @@
       "attack": 0,
       "defense": 0,
       "tags": ["terraform", "draw"],
-      "description": "Trasforma uno slot tuo in Piattaforma Cosmica (Vanguard Prime) e pesca 1 carta.",
+      "description": "Trasforma uno slot tuo in Piattaforma Cosmica (Terra Nova) e pesca 1 carta.",
       "effects": [
         {
           "trigger": "OnActivate",
@@ -370,7 +448,7 @@
       "attack": 0,
       "defense": 0,
       "tags": ["terraform", "heal"],
-      "description": "Trasforma uno slot tuo in Vicolo Piovoso (Noir Citadel) e recuperi 400 LP.",
+      "description": "Trasforma uno slot tuo in Vicolo Piovoso (Metropoli d'Ombra) e recuperi 400 LP.",
       "effects": [
         {
           "trigger": "OnActivate",
@@ -398,7 +476,7 @@
       "attack": 0,
       "defense": 0,
       "tags": ["terraform", "draw"],
-      "description": "Trasforma uno slot tuo in Fenditura d'Inchiostro (Toon Rift) e pesca 1 carta.",
+      "description": "Trasforma uno slot tuo in Fenditura d'Inchiostro (Dimensione Cartone) e pesca 1 carta.",
       "effects": [
         {
           "trigger": "OnActivate",
@@ -426,7 +504,7 @@
       "attack": 0,
       "defense": 0,
       "tags": ["terraform", "burn"],
-      "description": "Trasforma uno slot tuo in Forgia Vulcanica (Abyssal Forge) e infligge 300 danni.",
+      "description": "Trasforma uno slot tuo in Forgia Vulcanica (Crogiolo dei Nemici) e infligge 300 danni.",
       "effects": [
         {
           "trigger": "OnActivate",

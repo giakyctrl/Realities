@@ -43,6 +43,7 @@ namespace Realities.Core.AI
 
                 // A draw spell may have unlocked a stronger summon if we haven't summoned yet.
                 TryPlayBestCharacter(engine, aiPlayer);
+                TryTransformCharacters(engine, aiPlayer);
                 TrySwitchStrongerBenchToActive(engine, aiPlayer);
                 TryPutActiveInAttackPosition(engine, aiPlayer);
             }
@@ -361,6 +362,87 @@ namespace Realities.Core.AI
             }
 
             return isUseful;
+        }
+
+        private static void TryTransformCharacters(DuelEngine engine, PlayerId aiPlayer)
+        {
+            if (engine.Status != DuelStatus.InProgress)
+            {
+                return;
+            }
+
+            var board = engine.GetBoard(aiPlayer);
+            var oppBoard = engine.GetBoard(aiPlayer.Opponent());
+            var oppActiveAtk =
+                oppBoard.ActiveCharacter != null
+                && oppBoard.ActiveCharacter.Position == BattlePosition.FaceUpAttack
+                    ? oppBoard.ActiveCharacter.CurrentAttack
+                    : 0;
+            var preferDefense = board.LifePoints <= 1600 && oppActiveAtk > 0;
+
+            TryTransformSlot(engine, aiPlayer, board, FieldSlot.Active, preferDefense);
+            for (var b = 0; b < board.BenchZones.Count; b++)
+            {
+                if (engine.Status != DuelStatus.InProgress)
+                {
+                    return;
+                }
+
+                TryTransformSlot(engine, aiPlayer, board, FieldSlot.Bench(b), preferDefense);
+            }
+        }
+
+        private static void TryTransformSlot(
+            DuelEngine engine,
+            PlayerId aiPlayer,
+            PlayerBoard board,
+            FieldSlot slot,
+            bool preferDefense
+        )
+        {
+            var character = board.GetCharacter(slot);
+            if (
+                character == null
+                || character.Position != BattlePosition.FaceUpAttack
+                || character.HasTransformedThisTurn
+            )
+            {
+                return;
+            }
+
+            var options = character.Card.Definition.TransformOptionIds;
+            if (options.Count == 0)
+            {
+                return;
+            }
+
+            var currentDef = character.Card.Definition;
+            string? bestId = null;
+            var bestScore = preferDefense ? currentDef.Defense : currentDef.Attack;
+
+            for (var i = 0; i < options.Count; i++)
+            {
+                if (
+                    !engine.Catalog.TryGetCard(options[i], out var candidate)
+                    || candidate == null
+                    || !candidate.IsTransformForm
+                )
+                {
+                    continue;
+                }
+
+                var score = preferDefense ? candidate.Defense : candidate.Attack;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestId = candidate.Id;
+                }
+            }
+
+            if (bestId != null)
+            {
+                engine.TransformCharacter(aiPlayer, slot, bestId);
+            }
         }
 
         private static void TrySwitchStrongerBenchToActive(DuelEngine engine, PlayerId aiPlayer)

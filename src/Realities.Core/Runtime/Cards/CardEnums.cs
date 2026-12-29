@@ -13,6 +13,7 @@ namespace Realities.Core.Cards
         OnSummon = 1,
         OnTributeSummon = 2,
         OnActivate = 3,
+        OnTransform = 4,
     }
 
     public enum EffectActionType

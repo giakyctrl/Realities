@@ -1,11 +1,21 @@
+using System.IO;
 using UnityEngine;
+#if UNITY_6000_5_OR_NEWER
+using Unity.Scripting.LifecycleManagement;
+#endif
 
 namespace Realities.Unity.Visuals
 {
-    public static class BonelliMaterialFactory
+#if UNITY_6000_5_OR_NEWER
+    [AutoStaticsCleanup]
+#endif
+    public static partial class BonelliMaterialFactory
     {
-        private static Shader _cachedToonShader;
-        private static Shader _cachedFallbackShader;
+        private static Shader _cachedToonShader = null;
+        private static Shader _cachedFallbackShader = null;
+        private static Texture2D _woodTexture = null;
+        private static Texture2D _plasterTexture = null;
+        private static Texture2D _feltTexture = null;
 
         public static Color InkBlack
         {
@@ -46,10 +56,69 @@ namespace Realities.Unity.Visuals
             return _cachedFallbackShader;
         }
 
+        public static Texture2D LoadStreamingTexture(
+            string relativePath,
+            bool repeat = true,
+            bool trilinear = false
+        )
+        {
+            var fullPath = Path.Combine(Application.streamingAssetsPath, relativePath);
+            if (!File.Exists(fullPath))
+            {
+                return null;
+            }
+
+            var bytes = File.ReadAllBytes(fullPath);
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, trilinear);
+            if (!ImageConversion.LoadImage(tex, bytes, false))
+            {
+                Object.Destroy(tex);
+                return null;
+            }
+
+            tex.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            tex.filterMode = trilinear ? FilterMode.Trilinear : FilterMode.Bilinear;
+            tex.anisoLevel = 4;
+            return tex;
+        }
+
+        public static Texture2D GetWoodTexture()
+        {
+            if (_woodTexture == null)
+            {
+                _woodTexture = LoadStreamingTexture("Textures/env_wood_grain.png", true, false)
+                    ?? CreateFallbackNoiseTexture(new Color(0.26f, 0.17f, 0.11f), 0.08f, 11);
+            }
+
+            return _woodTexture;
+        }
+
+        public static Texture2D GetPlasterTexture()
+        {
+            if (_plasterTexture == null)
+            {
+                _plasterTexture = LoadStreamingTexture("Textures/env_plaster_wall.png", true, false)
+                    ?? CreateFallbackNoiseTexture(new Color(0.30f, 0.25f, 0.22f), 0.06f, 23);
+            }
+
+            return _plasterTexture;
+        }
+
+        public static Texture2D GetFeltTexture()
+        {
+            if (_feltTexture == null)
+            {
+                _feltTexture = LoadStreamingTexture("Textures/env_playmat_felt.png", true, false)
+                    ?? CreateFallbackNoiseTexture(new Color(0.11f, 0.20f, 0.22f), 0.04f, 37);
+            }
+
+            return _feltTexture;
+        }
+
         public static Material CreateInkedMaterial(
             Color baseColor,
-            float outlineWidth = 0.008f,
-            float hatchStrength = 0.25f,
+            float outlineWidth = 0.004f,
+            float hatchStrength = 0.18f,
             Color? emission = null
         )
         {
@@ -58,8 +127,8 @@ namespace Realities.Unity.Visuals
             {
                 var mat = new Material(shader);
                 mat.SetColor("_BaseColor", baseColor);
-                mat.SetColor("_MidColor", new Color(0.68f, 0.65f, 0.68f, 1f));
-                mat.SetColor("_ShadowColor", new Color(0.18f, 0.18f, 0.24f, 1f));
+                mat.SetColor("_MidColor", new Color(0.70f, 0.67f, 0.70f, 1f));
+                mat.SetColor("_ShadowColor", new Color(0.19f, 0.19f, 0.25f, 1f));
                 mat.SetColor("_OutlineColor", InkBlack);
                 mat.SetFloat("_OutlineWidth", Mathf.Max(0f, outlineWidth));
                 mat.SetFloat("_HatchStrength", Mathf.Clamp01(hatchStrength));
@@ -89,6 +158,33 @@ namespace Realities.Unity.Visuals
             }
 
             return fallback;
+        }
+
+        public static Material CreateTexturedInkedMaterial(
+            Texture2D texture,
+            Color tint,
+            Vector2 tiling,
+            float outlineWidth = 0.003f,
+            float hatchStrength = 0.14f,
+            Color? emission = null
+        )
+        {
+            var mat = CreateInkedMaterial(tint, outlineWidth, hatchStrength, emission);
+            if (texture != null)
+            {
+                if (mat.HasProperty("_BaseMap"))
+                {
+                    mat.SetTexture("_BaseMap", texture);
+                    mat.SetTextureScale("_BaseMap", tiling);
+                }
+                else
+                {
+                    mat.mainTexture = texture;
+                    mat.mainTextureScale = tiling;
+                }
+            }
+
+            return mat;
         }
 
         public static Material CreateCardFaceMaterial(Texture2D texture)
@@ -145,6 +241,36 @@ namespace Realities.Unity.Visuals
                 default:
                     return new Color(0.56f, 0.52f, 0.44f, 1f);
             }
+        }
+
+        private static Texture2D CreateFallbackNoiseTexture(
+            Color baseColor,
+            float variance,
+            int seed
+        )
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color32[size * size];
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var n = Mathf.PerlinNoise((x + seed) * 0.18f, (y + seed) * 0.18f) - 0.5f;
+                    var c = new Color(
+                        Mathf.Clamp01(baseColor.r + n * variance),
+                        Mathf.Clamp01(baseColor.g + n * variance),
+                        Mathf.Clamp01(baseColor.b + n * variance),
+                        1f
+                    );
+                    pixels[y * size + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.Apply(false, false);
+            return tex;
         }
     }
 }

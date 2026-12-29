@@ -1,3 +1,4 @@
+using Realities.Unity.InputHandling;
 using UnityEngine;
 
 namespace Realities.Unity.World
@@ -178,7 +179,7 @@ namespace Realities.Unity.World
             if (_mode == HideoutCameraMode.SeatedAtTable)
             {
                 UpdateSeatedCamera(shakeOffset);
-                if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.Tab))
+                if (RealitiesInput.WasStandUpKeyPressed())
                 {
                     StandUp();
                 }
@@ -186,12 +187,15 @@ namespace Realities.Unity.World
             else
             {
                 UpdateExplorationMovement(shakeOffset);
-                if (Input.GetKeyDown(KeyCode.Escape))
+                if (RealitiesInput.WasEscapePressed())
                 {
                     SetCursorLock(!_cursorLocked);
                 }
 
-                if (Input.GetKeyDown(KeyCode.Tab) || (Input.GetKeyDown(KeyCode.E) && IsNearTable))
+                if (
+                    RealitiesInput.WasTabPressed()
+                    || (RealitiesInput.WasSitKeyPressed() && IsNearTable)
+                )
                 {
                     SitDown();
                 }
@@ -200,16 +204,9 @@ namespace Realities.Unity.World
 
         private void UpdateSeatedCamera(Vector3 shakeOffset)
         {
-            var nx = Mathf.Clamp(
-                (Input.mousePosition.x / Mathf.Max(1f, Screen.width)) * 2f - 1f,
-                -1f,
-                1f
-            );
-            var ny = Mathf.Clamp(
-                (Input.mousePosition.y / Mathf.Max(1f, Screen.height)) * 2f - 1f,
-                -1f,
-                1f
-            );
+            var mousePos = RealitiesInput.GetMousePosition();
+            var nx = Mathf.Clamp((mousePos.x / Mathf.Max(1f, Screen.width)) * 2f - 1f, -1f, 1f);
+            var ny = Mathf.Clamp((mousePos.y / Mathf.Max(1f, Screen.height)) * 2f - 1f, -1f, 1f);
 
             var baseRot = Quaternion.LookRotation(
                 _hideout.SeatedCameraLookTarget - _hideout.SeatedCameraPosition,
@@ -233,17 +230,15 @@ namespace Realities.Unity.World
         {
             if (_cursorLocked)
             {
-                _lookYaw += Input.GetAxis("Mouse X") * MouseSensitivity;
-                _lookPitch = Mathf.Clamp(
-                    _lookPitch - Input.GetAxis("Mouse Y") * MouseSensitivity,
-                    -65f,
-                    70f
-                );
+                var lookDelta = RealitiesInput.GetMouseLookDelta();
+                _lookYaw += lookDelta.x * MouseSensitivity;
+                _lookPitch = Mathf.Clamp(_lookPitch - lookDelta.y * MouseSensitivity, -65f, 70f);
             }
 
-            var h = Input.GetAxisRaw("Horizontal");
-            var v = Input.GetAxisRaw("Vertical");
-            var moveDir = Quaternion.Euler(0f, _lookYaw, 0f) * new Vector3(h, 0f, v).normalized;
+            var moveAxes = RealitiesInput.GetMoveAxes();
+            var moveDir =
+                Quaternion.Euler(0f, _lookYaw, 0f)
+                * new Vector3(moveAxes.x, 0f, moveAxes.y).normalized;
 
             if (moveDir.sqrMagnitude > 0.01f)
             {

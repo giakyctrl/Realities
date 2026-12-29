@@ -9,8 +9,6 @@ namespace Realities.Core.Serialization
 {
     public static class JsonCardPackLoader
     {
-        private static readonly JsonSerializerSettings SerializerSettings = CreateSettings();
-
         public static CardPack LoadFromFile(string filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath))
@@ -35,7 +33,7 @@ namespace Realities.Core.Serialization
             CardPackDto? dto;
             try
             {
-                dto = JsonConvert.DeserializeObject<CardPackDto>(json, SerializerSettings);
+                dto = JsonConvert.DeserializeObject<CardPackDto>(json, CreateSettings());
             }
             catch (JsonException ex)
             {
@@ -154,7 +152,9 @@ namespace Realities.Core.Serialization
                                 c.TributeCostOverride,
                                 c.Tags,
                                 c.Description ?? string.Empty,
-                                effects
+                                effects,
+                                c.TransformOptionIds,
+                                c.IsTransformForm
                             )
                         );
                     }
@@ -260,6 +260,12 @@ namespace Realities.Core.Serialization
 
             [JsonProperty("effects")]
             public List<CardEffectDto>? Effects { get; set; }
+
+            [JsonProperty("transformOptionIds")]
+            public List<string>? TransformOptionIds { get; set; }
+
+            [JsonProperty("isTransformForm")]
+            public bool IsTransformForm { get; set; }
         }
 
         private sealed class CardEffectDto

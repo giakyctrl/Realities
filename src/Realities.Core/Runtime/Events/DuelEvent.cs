@@ -467,4 +467,32 @@ namespace Realities.Core.Events
         public bool HasAffinity { get; }
         public bool HasResonance { get; }
     }
+
+    public sealed class CharacterTransformedEvent : DuelEvent
+    {
+        public CharacterTransformedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            FieldSlot slot,
+            int cardInstanceId,
+            string previousCardId,
+            string newCardId
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            Slot = slot;
+            CardInstanceId = cardInstanceId;
+            PreviousCardId = previousCardId;
+            NewCardId = newCardId;
+        }
+
+        public PlayerId Player { get; }
+        public FieldSlot Slot { get; }
+        public int CardInstanceId { get; }
+        public string PreviousCardId { get; }
+        public string NewCardId { get; }
+    }
 }

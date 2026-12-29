@@ -17,7 +17,9 @@ namespace Realities.Core.Cards
             int? tributeCostOverride,
             IReadOnlyList<string>? tags,
             string description,
-            IReadOnlyList<CardEffectDefinition>? effects
+            IReadOnlyList<CardEffectDefinition>? effects,
+            IReadOnlyList<string>? transformOptionIds = null,
+            bool isTransformForm = false
         )
         {
             if (string.IsNullOrWhiteSpace(id))
@@ -89,6 +91,8 @@ namespace Realities.Core.Cards
             Tags = CopyList(tags);
             Description = description ?? string.Empty;
             Effects = CopyList(effects);
+            TransformOptionIds = CopyList(transformOptionIds);
+            IsTransformForm = isTransformForm;
         }
 
         public string Id { get; }
@@ -102,6 +106,8 @@ namespace Realities.Core.Cards
         public IReadOnlyList<string> Tags { get; }
         public string Description { get; }
         public IReadOnlyList<CardEffectDefinition> Effects { get; }
+        public IReadOnlyList<string> TransformOptionIds { get; }
+        public bool IsTransformForm { get; }
 
         private static IReadOnlyList<T> CopyList<T>(IReadOnlyList<T>? source)
         {

@@ -2,7 +2,8 @@
   "name": "Realities.Unity",
   "rootNamespace": "Realities.Unity",
   "references": [
-    "Realities.Core"
+    "Realities.Core",
+    "Unity.InputSystem"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

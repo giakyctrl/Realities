@@ -83,7 +83,7 @@ namespace Realities.Core.Duel
             TerrainResonanceAttackBonus = terrainResonanceAttackBonus;
         }
 
-        public static DuelRules SpeedDuel { get; } =
+        public static DuelRules SpeedDuel =>
             new DuelRules(
                 startingLifePoints: 4000,
                 benchZoneCount: 3,
@@ -101,7 +101,7 @@ namespace Realities.Core.Duel
                 terrainResonanceAttackBonus: 200
             );
 
-        public static DuelRules Classic { get; } =
+        public static DuelRules Classic =>
             new DuelRules(
                 startingLifePoints: 8000,
                 benchZoneCount: 4,
