@@ -1,0 +1,321 @@
+{
+  "packId": "realities_starter_01",
+  "name": "Realities Starter Multiverse Pack",
+  "version": "0.1.0",
+  "universes": [
+    {
+      "id": "vanguard_prime",
+      "displayName": "Vanguard Prime",
+      "description": "Difensori cosmici e pionieri tecnologici che proteggono i confini tra le dimensioni.",
+      "accentColorHex": "#3B82F6"
+    },
+    {
+      "id": "noir_citadel",
+      "displayName": "Noir Citadel",
+      "description": "Vigilanti notturni, investigatori e mistici dell'ombra attivi nelle metropoli piovose.",
+      "accentColorHex": "#64748B"
+    },
+    {
+      "id": "toon_rift",
+      "displayName": "Toon Rift",
+      "description": "Burloni animati e spiriti caotici capaci di piegare le regole fisiche con umorismo surreale.",
+      "accentColorHex": "#F59E0B"
+    },
+    {
+      "id": "abyssal_forge",
+      "displayName": "Abyssal Forge",
+      "description": "Titani dimensionali, macchine d'assedio e conquistatori nati nel cuore delle fratture.",
+      "accentColorHex": "#EF4444"
+    }
+  ],
+  "cards": [
+    {
+      "id": "vp_orbital_scout",
+      "name": "Esploratrice Orbitale",
+      "universeId": "vanguard_prime",
+      "cardType": "Character",
+      "level": 3,
+      "attack": 1300,
+      "defense": 1100,
+      "tags": ["scout", "tech"],
+      "description": "Un'agile ricognitrice armata di propulsori ionici, ideale come primo tributo.",
+      "effects": []
+    },
+    {
+      "id": "vp_solar_lancer",
+      "name": "Lanciere Solare",
+      "universeId": "vanguard_prime",
+      "cardType": "Character",
+      "level": 4,
+      "attack": 1700,
+      "defense": 1200,
+      "tags": ["striker", "cosmic"],
+      "description": "Canalizza impulsi di plasma stellare in rapide cariche frontali.",
+      "effects": []
+    },
+    {
+      "id": "vp_aegis_commander",
+      "name": "Comandante Aegis",
+      "universeId": "vanguard_prime",
+      "cardType": "Character",
+      "level": 5,
+      "attack": 2100,
+      "defense": 1800,
+      "tags": ["commander", "tech"],
+      "description": "Quando viene evocato tramite tributo, pesca 1 carta.",
+      "effects": [
+        {
+          "trigger": "OnTributeSummon",
+          "action": "DrawCards",
+          "amount": 1,
+          "requiresFriendlyTarget": false,
+          "description": "Pesca 1 carta dopo l'evocazione tramite tributo."
+        }
+      ]
+    },
+    {
+      "id": "vp_nova_sovereign",
+      "name": "Sovrana Nova",
+      "universeId": "vanguard_prime",
+      "cardType": "Character",
+      "level": 7,
+      "attack": 2800,
+      "defense": 2400,
+      "tags": ["boss", "cosmic"],
+      "description": "Richiede 2 tributi. Quando viene evocata tramite tributo, infligge 500 danni all'avversario.",
+      "effects": [
+        {
+          "trigger": "OnTributeSummon",
+          "action": "DealDamage",
+          "amount": 500,
+          "requiresFriendlyTarget": false,
+          "description": "Infligge 500 danni diretti all'avversario."
+        }
+      ]
+    },
+    {
+      "id": "nc_alley_sleuth",
+      "name": "Segugio dei Vicoli",
+      "universeId": "noir_citadel",
+      "cardType": "Character",
+      "level": 3,
+      "attack": 1200,
+      "defense": 1600,
+      "tags": ["detective", "stealth"],
+      "description": "Osserva ogni mossa nell'ombra in attesa del momento giusto.",
+      "effects": []
+    },
+    {
+      "id": "nc_clockwork_warden",
+      "name": "Guardiano a Orologeria",
+      "universeId": "noir_citadel",
+      "cardType": "Character",
+      "level": 4,
+      "attack": 1000,
+      "defense": 2000,
+      "tags": ["guardian", "construct"],
+      "description": "Un baluardo corazzato capace di reggere gli assalti iniziali.",
+      "effects": []
+    },
+    {
+      "id": "nc_eclipse_duelist",
+      "name": "Duellante dell'Eclissi",
+      "universeId": "noir_citadel",
+      "cardType": "Character",
+      "level": 6,
+      "attack": 2400,
+      "defense": 1700,
+      "tags": ["duelist", "shadow"],
+      "description": "Richiede 1 tributo. Colpisce con precisione chirurgica dalla penombra.",
+      "effects": []
+    },
+    {
+      "id": "tr_elastic_jester",
+      "name": "Giullare Elastico",
+      "universeId": "toon_rift",
+      "cardType": "Character",
+      "level": 2,
+      "attack": 1100,
+      "defense": 1400,
+      "tags": ["trickster", "toon"],
+      "description": "Rimbalza via dagli attacchi troppo seri e apre la strada a evocazioni più grandi.",
+      "effects": []
+    },
+    {
+      "id": "tr_ink_courier",
+      "name": "Corriere d'Inchiostro",
+      "universeId": "toon_rift",
+      "cardType": "Character",
+      "level": 4,
+      "attack": 1500,
+      "defense": 1500,
+      "tags": ["runner", "toon"],
+      "description": "Attraversa portali disegnati a gessetto con tempismo imprevedibile.",
+      "effects": []
+    },
+    {
+      "id": "tr_anvil_maestro",
+      "name": "Maestro dell'Incudine",
+      "universeId": "toon_rift",
+      "cardType": "Character",
+      "level": 5,
+      "attack": 2200,
+      "defense": 1500,
+      "tags": ["inventor", "toon"],
+      "description": "Richiede 1 tributo. Evocazione tramite tributo: infligge 400 danni all'avversario.",
+      "effects": [
+        {
+          "trigger": "OnTributeSummon",
+          "action": "DealDamage",
+          "amount": 400,
+          "requiresFriendlyTarget": false,
+          "description": "Infligge 400 danni all'avversario con un effetto a sorpresa."
+        }
+      ]
+    },
+    {
+      "id": "af_ember_drone",
+      "name": "Drone di Brace",
+      "universeId": "abyssal_forge",
+      "cardType": "Character",
+      "level": 3,
+      "attack": 1400,
+      "defense": 900,
+      "tags": ["drone", "fire"],
+      "description": "Unità da assalto leggera forgiata in serie nelle fonderie dimensionali.",
+      "effects": []
+    },
+    {
+      "id": "af_basalt_raider",
+      "name": "Predone di Basalto",
+      "universeId": "abyssal_forge",
+      "cardType": "Character",
+      "level": 4,
+      "attack": 1650,
+      "defense": 1100,
+      "tags": ["raider", "stone"],
+      "description": "Sfonda le difese nemiche con un maglio incandescente.",
+      "effects": []
+    },
+    {
+      "id": "af_magma_breaker",
+      "name": "Spaccamagma",
+      "universeId": "abyssal_forge",
+      "cardType": "Character",
+      "level": 6,
+      "attack": 2350,
+      "defense": 1900,
+      "tags": ["brute", "fire"],
+      "description": "Richiede 1 tributo. Quando entra tramite tributo, rigenera 400 LP.",
+      "effects": [
+        {
+          "trigger": "OnTributeSummon",
+          "action": "HealLifePoints",
+          "amount": 400,
+          "requiresFriendlyTarget": false,
+          "description": "Ripristina 400 Life Points."
+        }
+      ]
+    },
+    {
+      "id": "af_monolith_titan",
+      "name": "Titano del Monolite",
+      "universeId": "abyssal_forge",
+      "cardType": "Character",
+      "level": 8,
+      "attack": 3000,
+      "defense": 2500,
+      "tags": ["boss", "titan"],
+      "description": "Richiede 2 tributi. Quando viene evocato tramite tributo, pesca 1 carta.",
+      "effects": [
+        {
+          "trigger": "OnTributeSummon",
+          "action": "DrawCards",
+          "amount": 1,
+          "requiresFriendlyTarget": false,
+          "description": "Pesca 1 carta dopo l'evocazione suprema."
+        }
+      ]
+    },
+    {
+      "id": "sp_rift_research",
+      "name": "Ricerca della Frattura",
+      "universeId": "vanguard_prime",
+      "cardType": "Spell",
+      "level": 0,
+      "attack": 0,
+      "defense": 0,
+      "tags": ["draw"],
+      "description": "Pesca 2 carte dal tuo mazzo.",
+      "effects": [
+        {
+          "trigger": "OnActivate",
+          "action": "DrawCards",
+          "amount": 2,
+          "requiresFriendlyTarget": false,
+          "description": "Pesca 2 carte."
+        }
+      ]
+    },
+    {
+      "id": "sp_overclock_surge",
+      "name": "Scarica di Potenziamento",
+      "universeId": "vanguard_prime",
+      "cardType": "Spell",
+      "level": 0,
+      "attack": 0,
+      "defense": 0,
+      "tags": ["buff"],
+      "description": "Scegli 1 personaggio che controlli: guadagna +600 ATK.",
+      "effects": [
+        {
+          "trigger": "OnActivate",
+          "action": "BoostAttack",
+          "amount": 600,
+          "requiresFriendlyTarget": true,
+          "description": "Aumenta di 600 l'ATK del personaggio bersaglio."
+        }
+      ]
+    },
+    {
+      "id": "sp_cometic_spark",
+      "name": "Scintilla Cometaria",
+      "universeId": "abyssal_forge",
+      "cardType": "Spell",
+      "level": 0,
+      "attack": 0,
+      "defense": 0,
+      "tags": ["burn"],
+      "description": "Infligge 600 danni ai Life Points dell'avversario.",
+      "effects": [
+        {
+          "trigger": "OnActivate",
+          "action": "DealDamage",
+          "amount": 600,
+          "requiresFriendlyTarget": false,
+          "description": "Infligge 600 danni all'avversario."
+        }
+      ]
+    },
+    {
+      "id": "sp_lantern_tonic",
+      "name": "Tonico della Lanterna",
+      "universeId": "toon_rift",
+      "cardType": "Spell",
+      "level": 0,
+      "attack": 0,
+      "defense": 0,
+      "tags": ["heal"],
+      "description": "Recuperi 800 Life Points.",
+      "effects": [
+        {
+          "trigger": "OnActivate",
+          "action": "HealLifePoints",
+          "amount": 800,
+          "requiresFriendlyTarget": false,
+          "description": "Ripristina 800 Life Points."
+        }
+      ]
+    }
+  ]
+}

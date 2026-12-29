@@ -1,0 +1,367 @@
+using Realities.Core.Duel;
+
+namespace Realities.Core.Events
+{
+    public abstract class DuelEvent
+    {
+        protected DuelEvent(int sequenceNumber, int turnNumber, DuelPhase phase)
+        {
+            SequenceNumber = sequenceNumber;
+            TurnNumber = turnNumber;
+            Phase = phase;
+        }
+
+        public int SequenceNumber { get; }
+        public int TurnNumber { get; }
+        public DuelPhase Phase { get; }
+    }
+
+    public sealed class DuelStartedEvent : DuelEvent
+    {
+        public DuelStartedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            string playerOneName,
+            string playerTwoName,
+            int startingLifePoints
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            PlayerOneName = playerOneName;
+            PlayerTwoName = playerTwoName;
+            StartingLifePoints = startingLifePoints;
+        }
+
+        public string PlayerOneName { get; }
+        public string PlayerTwoName { get; }
+        public int StartingLifePoints { get; }
+    }
+
+    public sealed class TurnStartedEvent : DuelEvent
+    {
+        public TurnStartedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId activePlayer
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            ActivePlayer = activePlayer;
+        }
+
+        public PlayerId ActivePlayer { get; }
+    }
+
+    public sealed class PhaseChangedEvent : DuelEvent
+    {
+        public PhaseChangedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase previousPhase,
+            DuelPhase newPhase
+        )
+            : base(sequenceNumber, turnNumber, newPhase)
+        {
+            PreviousPhase = previousPhase;
+            NewPhase = newPhase;
+        }
+
+        public DuelPhase PreviousPhase { get; }
+        public DuelPhase NewPhase { get; }
+    }
+
+    public sealed class CardDrawnEvent : DuelEvent
+    {
+        public CardDrawnEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int cardInstanceId,
+            string cardId
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            CardInstanceId = cardInstanceId;
+            CardId = cardId;
+        }
+
+        public PlayerId Player { get; }
+        public int CardInstanceId { get; }
+        public string CardId { get; }
+    }
+
+    public sealed class CardTributedEvent : DuelEvent
+    {
+        public CardTributedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int zoneIndex,
+            int cardInstanceId,
+            string cardId
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            ZoneIndex = zoneIndex;
+            CardInstanceId = cardInstanceId;
+            CardId = cardId;
+        }
+
+        public PlayerId Player { get; }
+        public int ZoneIndex { get; }
+        public int CardInstanceId { get; }
+        public string CardId { get; }
+    }
+
+    public sealed class CharacterSummonedEvent : DuelEvent
+    {
+        public CharacterSummonedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int zoneIndex,
+            int cardInstanceId,
+            string cardId,
+            BattlePosition position,
+            int tributesPaid
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            ZoneIndex = zoneIndex;
+            CardInstanceId = cardInstanceId;
+            CardId = cardId;
+            Position = position;
+            TributesPaid = tributesPaid;
+        }
+
+        public PlayerId Player { get; }
+        public int ZoneIndex { get; }
+        public int CardInstanceId { get; }
+        public string CardId { get; }
+        public BattlePosition Position { get; }
+        public int TributesPaid { get; }
+    }
+
+    public sealed class PositionChangedEvent : DuelEvent
+    {
+        public PositionChangedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int zoneIndex,
+            int cardInstanceId,
+            BattlePosition previousPosition,
+            BattlePosition newPosition
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            ZoneIndex = zoneIndex;
+            CardInstanceId = cardInstanceId;
+            PreviousPosition = previousPosition;
+            NewPosition = newPosition;
+        }
+
+        public PlayerId Player { get; }
+        public int ZoneIndex { get; }
+        public int CardInstanceId { get; }
+        public BattlePosition PreviousPosition { get; }
+        public BattlePosition NewPosition { get; }
+    }
+
+    public sealed class SpellActivatedEvent : DuelEvent
+    {
+        public SpellActivatedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int cardInstanceId,
+            string cardId,
+            int? targetFriendlyZoneIndex
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            CardInstanceId = cardInstanceId;
+            CardId = cardId;
+            TargetFriendlyZoneIndex = targetFriendlyZoneIndex;
+        }
+
+        public PlayerId Player { get; }
+        public int CardInstanceId { get; }
+        public string CardId { get; }
+        public int? TargetFriendlyZoneIndex { get; }
+    }
+
+    public sealed class StatsModifiedEvent : DuelEvent
+    {
+        public StatsModifiedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int zoneIndex,
+            int cardInstanceId,
+            int attackDelta,
+            int defenseDelta,
+            int newAttack,
+            int newDefense
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            ZoneIndex = zoneIndex;
+            CardInstanceId = cardInstanceId;
+            AttackDelta = attackDelta;
+            DefenseDelta = defenseDelta;
+            NewAttack = newAttack;
+            NewDefense = newDefense;
+        }
+
+        public PlayerId Player { get; }
+        public int ZoneIndex { get; }
+        public int CardInstanceId { get; }
+        public int AttackDelta { get; }
+        public int DefenseDelta { get; }
+        public int NewAttack { get; }
+        public int NewDefense { get; }
+    }
+
+    public sealed class AttackDeclaredEvent : DuelEvent
+    {
+        public AttackDeclaredEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId attackerPlayer,
+            int attackerZoneIndex,
+            int attackerCardInstanceId,
+            int? defenderZoneIndex,
+            int? defenderCardInstanceId
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            AttackerPlayer = attackerPlayer;
+            AttackerZoneIndex = attackerZoneIndex;
+            AttackerCardInstanceId = attackerCardInstanceId;
+            DefenderZoneIndex = defenderZoneIndex;
+            DefenderCardInstanceId = defenderCardInstanceId;
+        }
+
+        public PlayerId AttackerPlayer { get; }
+        public int AttackerZoneIndex { get; }
+        public int AttackerCardInstanceId { get; }
+        public int? DefenderZoneIndex { get; }
+        public int? DefenderCardInstanceId { get; }
+    }
+
+    public sealed class BattleResolvedEvent : DuelEvent
+    {
+        public BattleResolvedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId attackerPlayer,
+            int attackerZoneIndex,
+            int? defenderZoneIndex,
+            bool attackerDestroyed,
+            bool defenderDestroyed,
+            int damageToAttackerPlayer,
+            int damageToDefenderPlayer
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            AttackerPlayer = attackerPlayer;
+            AttackerZoneIndex = attackerZoneIndex;
+            DefenderZoneIndex = defenderZoneIndex;
+            AttackerDestroyed = attackerDestroyed;
+            DefenderDestroyed = defenderDestroyed;
+            DamageToAttackerPlayer = damageToAttackerPlayer;
+            DamageToDefenderPlayer = damageToDefenderPlayer;
+        }
+
+        public PlayerId AttackerPlayer { get; }
+        public int AttackerZoneIndex { get; }
+        public int? DefenderZoneIndex { get; }
+        public bool AttackerDestroyed { get; }
+        public bool DefenderDestroyed { get; }
+        public int DamageToAttackerPlayer { get; }
+        public int DamageToDefenderPlayer { get; }
+    }
+
+    public sealed class CardDestroyedEvent : DuelEvent
+    {
+        public CardDestroyedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int zoneIndex,
+            int cardInstanceId,
+            string cardId
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            ZoneIndex = zoneIndex;
+            CardInstanceId = cardInstanceId;
+            CardId = cardId;
+        }
+
+        public PlayerId Player { get; }
+        public int ZoneIndex { get; }
+        public int CardInstanceId { get; }
+        public string CardId { get; }
+    }
+
+    public sealed class LifePointsChangedEvent : DuelEvent
+    {
+        public LifePointsChangedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId player,
+            int previousLifePoints,
+            int newLifePoints
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Player = player;
+            PreviousLifePoints = previousLifePoints;
+            NewLifePoints = newLifePoints;
+        }
+
+        public PlayerId Player { get; }
+        public int PreviousLifePoints { get; }
+        public int NewLifePoints { get; }
+    }
+
+    public sealed class DuelEndedEvent : DuelEvent
+    {
+        public DuelEndedEvent(
+            int sequenceNumber,
+            int turnNumber,
+            DuelPhase phase,
+            PlayerId winner,
+            WinReason reason
+        )
+            : base(sequenceNumber, turnNumber, phase)
+        {
+            Winner = winner;
+            Reason = reason;
+        }
+
+        public PlayerId Winner { get; }
+        public WinReason Reason { get; }
+    }
+}

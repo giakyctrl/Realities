@@ -1,0 +1,31 @@
+name: Feedback & Bilanciamento
+description: Proponi idee su bilanciamento carte, evocazioni per tributo, meccaniche o narrativa
+title: "[Feedback]: "
+labels: ["feedback"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Area
+      options:
+        - Bilanciamento carte e statistiche
+        - Meccaniche di duello / tributi
+        - Universi ed esplorazione 3D
+        - Narrativa e dialoghi
+        - Altro
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Versione / Tag di riferimento (opzionale)
+      placeholder: v0.1.0-alpha.1
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Descrizione e proposta
+      description: Spiega il problema o l'idea e perché migliorerebbe l'esperienza di gioco.
+    validations:
+      required: true

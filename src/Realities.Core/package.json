@@ -1,0 +1,10 @@
+{
+  "name": "com.giakyctrl.realities.core",
+  "version": "0.1.0",
+  "displayName": "Realities Core",
+  "description": "Data-driven C# core rules engine for Realities (tribute summoning, Speed Duel & Classic formats, deterministic events).",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  }
+}
