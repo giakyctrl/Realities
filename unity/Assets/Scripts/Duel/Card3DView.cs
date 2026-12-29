@@ -15,12 +15,15 @@ namespace Realities.Unity.Duel
         private Renderer _frontRenderer;
         private TextMesh _titleText;
         private TextMesh _titleShadow;
+        private TextMesh _typeBadgeText;
+        private TextMesh _costText;
+        private TextMesh _metaText;
+        private TextMesh _descText;
         private TextMesh _atkText;
         private TextMesh _atkShadow;
         private TextMesh _defText;
         private TextMesh _defShadow;
-        private TextMesh _typeText;
-        private TextMesh _transformBadge;
+        private TextMesh _nonUnitBannerText;
         private Vector3 _targetPosition;
         private Quaternion _targetRotation;
         private Vector3 _targetScale = Vector3.one;
@@ -86,7 +89,7 @@ namespace Realities.Unity.Duel
                     ComicCardArtGenerator.GetBackTexture()
                 );
 
-            BuildFaceLabels(def);
+            BuildFaceLabels(def, requiredCrystals);
 
             var col = gameObject.AddComponent<BoxCollider>();
             col.size = new Vector3(CardWidth, CardHeight, 0.025f);
@@ -105,8 +108,7 @@ namespace Realities.Unity.Duel
                 );
             }
 
-            var hasRightBadge = def.CardType != CardType.Spell;
-            var title = Truncate(def.Name, hasRightBadge ? 15 : 18);
+            var title = Truncate(def.Name, 17);
             if (_titleText != null)
             {
                 _titleText.text = title;
@@ -117,12 +119,29 @@ namespace Realities.Unity.Duel
                 _titleShadow.text = title;
             }
 
-            if (_transformBadge != null)
+            if (_typeBadgeText != null)
             {
-                _transformBadge.text = def.TransformOptionIds.Count > 0 ? "⟲ ANELLO" : string.Empty;
+                _typeBadgeText.text = def.CardType.ToItalianLabel();
             }
 
-            UpdateLiveStats(def.Attack, def.Defense, def.Attack, def.Defense);
+            if (_costText != null)
+            {
+                _costText.text = FormatCostLabel(def, requiredCrystals);
+            }
+
+            if (_descText != null)
+            {
+                _descText.text = WrapText(def.Description, 30, 3);
+            }
+
+            UpdateLiveStats(
+                def.Attack,
+                def.Defense,
+                def.Attack,
+                def.Defense,
+                def.Weight,
+                def.Weight
+            );
         }
 
         public void SetTargetPose(
@@ -157,9 +176,29 @@ namespace Realities.Unity.Duel
             int currentAttack,
             int currentDefense,
             int baseAttack,
-            int baseDefense
+            int baseDefense,
+            int currentWeight,
+            int baseWeight
         )
         {
+            var def = Card != null ? Card.Definition : null;
+            if (def != null && def.IsUnit && _metaText != null)
+            {
+                _metaText.text = def.Race + " · " + def.CardClass + " · P:" + currentWeight;
+                if (currentWeight < baseWeight)
+                {
+                    _metaText.color = new Color(0.45f, 0.96f, 1.0f);
+                }
+                else if (currentWeight > baseWeight)
+                {
+                    _metaText.color = new Color(1.0f, 0.62f, 0.44f);
+                }
+                else
+                {
+                    _metaText.color = new Color(0.98f, 0.94f, 0.84f);
+                }
+            }
+
             if (_atkText != null)
             {
                 var str = "ATK " + currentAttack;
@@ -220,92 +259,147 @@ namespace Realities.Unity.Duel
             transform.localScale = Vector3.Lerp(transform.localScale, _targetScale, t);
         }
 
-        private void BuildFaceLabels(CardDefinition def)
+        private void BuildFaceLabels(CardDefinition def, int requiredCrystals)
         {
             var faceZ = -CardThickness * 0.68f;
-            var titleOffsetX = -0.022f;
-            var titleStr = Truncate(def.Name, 15);
+            var titleStr = Truncate(def.Name, 17);
 
+            // 1. Header: Name (left) + CardType (top-right)
             _titleShadow = CreateText(
                 "TitleShadow",
-                new Vector3(titleOffsetX + 0.0014f, CardHeight * 0.412f - 0.0014f, faceZ + 0.0004f),
+                new Vector3(-0.029f + 0.0011f, 0.1303f - 0.0011f, faceZ + 0.0004f),
                 titleStr,
-                96,
-                0.001275f,
+                84,
+                0.00115f,
                 new Color(0.04f, 0.04f, 0.06f, 0.92f)
             );
             _titleText = CreateText(
                 "TitleText",
-                new Vector3(titleOffsetX, CardHeight * 0.412f, faceZ),
+                new Vector3(-0.029f, 0.1303f, faceZ),
                 titleStr,
-                96,
-                0.001275f,
+                84,
+                0.00115f,
                 new Color(0.99f, 0.97f, 0.92f)
             );
+            _typeBadgeText = CreateText(
+                "TypeBadgeText",
+                new Vector3(0.0718f, 0.1303f, faceZ),
+                def.CardType.ToItalianLabel(),
+                72,
+                0.00095f,
+                new Color(1.0f, 0.96f, 0.84f)
+            );
 
-            if (def.CardType == CardType.Character)
+            // 2. Summon Cost bar directly below header
+            _costText = CreateText(
+                "CostText",
+                new Vector3(-0.056f, 0.1063f, faceZ),
+                FormatCostLabel(def, requiredCrystals),
+                68,
+                0.00096f,
+                new Color(1.0f, 0.88f, 0.56f)
+            );
+
+            // 3. Description sub-strip (Race · Class · Weight) & wrapped description
+            var metaStr = def.IsUnit
+                ? def.Race + " · " + def.CardClass + " · P:" + def.Weight
+                : "CARTA " + def.CardType.ToItalianLabel();
+            _metaText = CreateText(
+                "MetaText",
+                new Vector3(0f, -0.052f, faceZ),
+                metaStr,
+                64,
+                0.00092f,
+                new Color(0.98f, 0.94f, 0.84f)
+            );
+
+            _descText = CreateText(
+                "DescText",
+                new Vector3(0f, -0.0873f, faceZ),
+                WrapText(def.Description, 30, 3),
+                52,
+                0.0009f,
+                new Color(0.10f, 0.10f, 0.14f)
+            );
+            _descText.fontStyle = FontStyle.Normal;
+
+            // 4. Bottom ATK / DEF shields (or type banner)
+            if (def.IsUnit)
             {
                 _atkShadow = CreateText(
                     "AtkShadow",
-                    new Vector3(
-                        -CardWidth * 0.225f + 0.0012f,
-                        -CardHeight * 0.402f - 0.0012f,
-                        faceZ + 0.0004f
-                    ),
+                    new Vector3(-0.0511f + 0.0011f, -0.1303f - 0.0011f, faceZ + 0.0004f),
                     "ATK " + def.Attack,
-                    96,
-                    0.001275f,
+                    88,
+                    0.00118f,
                     new Color(0.05f, 0.04f, 0.05f, 0.95f)
                 );
                 _atkText = CreateText(
                     "AtkText",
-                    new Vector3(-CardWidth * 0.225f, -CardHeight * 0.402f, faceZ),
+                    new Vector3(-0.0511f, -0.1303f, faceZ),
                     "ATK " + def.Attack,
-                    96,
-                    0.001275f,
+                    88,
+                    0.00118f,
                     Color.white
                 );
                 _defShadow = CreateText(
                     "DefShadow",
-                    new Vector3(
-                        CardWidth * 0.225f + 0.0012f,
-                        -CardHeight * 0.402f - 0.0012f,
-                        faceZ + 0.0004f
-                    ),
+                    new Vector3(0.0511f + 0.0011f, -0.1303f - 0.0011f, faceZ + 0.0004f),
                     "DEF " + def.Defense,
-                    96,
-                    0.001275f,
+                    88,
+                    0.00118f,
                     new Color(0.05f, 0.04f, 0.05f, 0.95f)
                 );
                 _defText = CreateText(
                     "DefText",
-                    new Vector3(CardWidth * 0.225f, -CardHeight * 0.402f, faceZ),
+                    new Vector3(0.0511f, -0.1303f, faceZ),
                     "DEF " + def.Defense,
-                    96,
-                    0.001275f,
+                    88,
+                    0.00118f,
                     Color.white
-                );
-
-                _transformBadge = CreateText(
-                    "TransformBadge",
-                    new Vector3(0f, -CardHeight * 0.296f, faceZ),
-                    def.TransformOptionIds.Count > 0 ? "⟲ ANELLO" : string.Empty,
-                    80,
-                    0.0011f,
-                    new Color(0.42f, 1.0f, 0.68f)
                 );
             }
             else
             {
-                _typeText = CreateText(
-                    "TypeText",
-                    new Vector3(0f, -CardHeight * 0.402f, faceZ),
-                    "MAGIA",
-                    96,
-                    0.0014f,
+                var banner =
+                    def.CardType == CardType.Spell
+                        ? "ATTIVA MAGIA"
+                        : (def.CardType == CardType.Trap ? "POSA TRAPPOLA" : "CAMPO CONTINUO");
+                _nonUnitBannerText = CreateText(
+                    "NonUnitBannerText",
+                    new Vector3(0f, -0.1303f, faceZ),
+                    banner,
+                    84,
+                    0.00112f,
                     new Color(0.99f, 0.95f, 0.84f)
                 );
             }
+        }
+
+        private static string FormatCostLabel(CardDefinition def, int requiredCrystals)
+        {
+            if (!def.IsUnit)
+            {
+                return def.CardType == CardType.Spell
+                    ? "EFFETTO ISTANTANEO"
+                    : (def.CardType == CardType.Trap ? "REAZIONE COPERTA" : "EFFETTO CONTINUO");
+            }
+
+            if (def.IsTransformForm)
+            {
+                return "⟲ FORMA ANELLO";
+            }
+
+            var cost =
+                requiredCrystals >= 0
+                    ? requiredCrystals
+                    : DuelRules.SpeedDuel.GetRequiredTributes(def);
+            if (def.TributeValue > 1)
+            {
+                return "COSTO " + cost + " · ★VALE " + def.TributeValue;
+            }
+
+            return "COSTO " + cost + (cost == 4 ? " (2A+2P)" : "");
         }
 
         private TextMesh CreateText(
@@ -339,6 +433,49 @@ namespace Realities.Unity.Duel
             }
 
             return value.Substring(0, maxLen - 1) + "…";
+        }
+
+        private static string WrapText(string text, int maxCharsPerLine, int maxLines)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+
+            var words = text.Split(' ');
+            var lines = new System.Collections.Generic.List<string>(maxLines);
+            var current = string.Empty;
+
+            for (var i = 0; i < words.Length; i++)
+            {
+                var w = words[i];
+                if (current.Length == 0)
+                {
+                    current = w;
+                }
+                else if (current.Length + 1 + w.Length <= maxCharsPerLine)
+                {
+                    current += " " + w;
+                }
+                else
+                {
+                    lines.Add(current);
+                    if (lines.Count >= maxLines)
+                    {
+                        lines[maxLines - 1] = Truncate(lines[maxLines - 1], maxCharsPerLine) + "…";
+                        return string.Join("\n", lines.ToArray());
+                    }
+
+                    current = w;
+                }
+            }
+
+            if (current.Length > 0 && lines.Count < maxLines)
+            {
+                lines.Add(Truncate(current, maxCharsPerLine));
+            }
+
+            return string.Join("\n", lines.ToArray());
         }
     }
 }

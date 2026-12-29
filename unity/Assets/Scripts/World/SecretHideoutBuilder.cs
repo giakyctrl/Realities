@@ -102,9 +102,9 @@ namespace Realities.Unity.World
             }
 
             TableCenter = new Vector3(0f, TableSurfaceY, 0f);
-            SeatedCameraPosition = new Vector3(0f, 1.56f, -1.24f);
-            SeatedCameraLookTarget = new Vector3(0f, 0.82f, 0.06f);
-            StandingSpawnPosition = new Vector3(0f, 0f, -2.05f);
+            SeatedCameraPosition = new Vector3(0f, 1.78f, -1.42f);
+            SeatedCameraLookTarget = new Vector3(0f, 0.80f, 0.02f);
+            StandingSpawnPosition = new Vector3(0f, 0f, -2.25f);
 
             var root = new GameObject("HideoutRoomRoot").transform;
             root.SetParent(transform, false);
@@ -596,20 +596,20 @@ namespace Realities.Unity.World
             var tabletop = CreateMeshObject(
                 "TableTop",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(2.24f, 0.08f, 1.56f, 0.048f),
+                ProceduralMeshBuilder.GetBeveledBoxMesh(2.56f, 0.08f, 1.84f, 0.048f),
                 new Vector3(0f, TableSurfaceY - 0.04f, 0f),
                 Quaternion.identity,
                 woodMat,
                 false
             );
             var tableCol = tabletop.AddComponent<BoxCollider>();
-            tableCol.size = new Vector3(2.24f, 0.08f, 1.56f);
+            tableCol.size = new Vector3(2.56f, 0.08f, 1.84f);
 
             // Carved wooden apron rail beneath the tabletop.
             CreateMeshObject(
                 "TableApron",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(1.96f, 0.12f, 1.28f, 0.025f),
+                ProceduralMeshBuilder.GetBeveledBoxMesh(2.28f, 0.12f, 1.56f, 0.025f),
                 new Vector3(0f, TableSurfaceY - 0.135f, 0f),
                 Quaternion.identity,
                 darkWoodMat,
@@ -620,7 +620,7 @@ namespace Realities.Unity.World
             CreateMeshObject(
                 "TablePlaymatTrim",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(1.98f, 0.009f, 1.30f, 0.04f),
+                ProceduralMeshBuilder.GetBeveledBoxMesh(2.24f, 0.009f, 1.58f, 0.04f),
                 new Vector3(0f, TableSurfaceY + 0.002f, 0f),
                 Quaternion.identity,
                 brassMat,
@@ -629,15 +629,15 @@ namespace Realities.Unity.World
             CreateMeshObject(
                 "TablePlaymat",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(1.92f, 0.011f, 1.24f, 0.035f),
+                ProceduralMeshBuilder.GetBeveledBoxMesh(2.18f, 0.011f, 1.52f, 0.035f),
                 new Vector3(0f, TableSurfaceY + 0.005f, 0f),
                 Quaternion.identity,
                 playmatMat,
                 false
             );
 
-            float[] mx = { -0.96f, 0.96f };
-            float[] mz = { -0.62f, 0.62f };
+            float[] mx = { -1.09f, 1.09f };
+            float[] mz = { -0.76f, 0.76f };
             for (var i = 0; i < mx.Length; i++)
             {
                 for (var j = 0; j < mz.Length; j++)
@@ -658,8 +658,8 @@ namespace Realities.Unity.World
             CreateMeshObject(
                 "TableRailL",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.04f, 0.026f, 1.30f, 0.01f),
-                new Vector3(-1.02f, TableSurfaceY + 0.012f, 0f),
+                ProceduralMeshBuilder.GetBeveledBoxMesh(0.04f, 0.026f, 1.58f, 0.01f),
+                new Vector3(-1.17f, TableSurfaceY + 0.012f, 0f),
                 Quaternion.identity,
                 darkWoodMat,
                 false
@@ -667,8 +667,8 @@ namespace Realities.Unity.World
             CreateMeshObject(
                 "TableRailR",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.04f, 0.026f, 1.30f, 0.01f),
-                new Vector3(1.02f, TableSurfaceY + 0.012f, 0f),
+                ProceduralMeshBuilder.GetBeveledBoxMesh(0.04f, 0.026f, 1.58f, 0.01f),
+                new Vector3(1.17f, TableSurfaceY + 0.012f, 0f),
                 Quaternion.identity,
                 darkWoodMat,
                 false
@@ -676,8 +676,8 @@ namespace Realities.Unity.World
 
             // 4 ornate lathe-turned wooden baluster legs.
             var legMesh = ProceduralMeshBuilder.GetTableLegMesh();
-            float[] lx = { -0.90f, 0.90f };
-            float[] lz = { -0.56f, 0.56f };
+            float[] lx = { -1.04f, 1.04f };
+            float[] lz = { -0.70f, 0.70f };
             for (var ix = 0; ix < lx.Length; ix++)
             {
                 for (var iz = 0; iz < lz.Length; iz++)
@@ -701,7 +701,7 @@ namespace Realities.Unity.World
             BuildChair(
                 parent,
                 "PlayerChair",
-                new Vector3(0f, 0f, -1.18f),
+                new Vector3(0f, 0f, -1.32f),
                 0f,
                 darkWoodMat,
                 cushionMat,
@@ -710,7 +710,7 @@ namespace Realities.Unity.World
             BuildChair(
                 parent,
                 "OppChair",
-                new Vector3(0f, 0f, 1.18f),
+                new Vector3(0f, 0f, 1.32f),
                 180f,
                 darkWoodMat,
                 cushionMat,
@@ -720,7 +720,7 @@ namespace Realities.Unity.World
             // Inscryption-inspired lathe-domed brass turn bell on right side of table.
             var bellRoot = new GameObject("TurnBell");
             bellRoot.transform.SetParent(parent, false);
-            bellRoot.transform.position = new Vector3(0.92f, TableSurfaceY + 0.012f, -0.10f);
+            bellRoot.transform.position = new Vector3(1.13f, TableSurfaceY + 0.012f, -0.06f);
             bellRoot.AddComponent<TableBellInteractable>();
 
             CreateMeshObject(
@@ -756,7 +756,7 @@ namespace Realities.Unity.World
             // Gilded brass hourglass on left edge of table.
             var hourglass = new GameObject("TableHourglass").transform;
             hourglass.SetParent(parent, false);
-            hourglass.position = new Vector3(-0.92f, TableSurfaceY + 0.012f, 0.06f);
+            hourglass.position = new Vector3(-1.13f, TableSurfaceY + 0.012f, 0.06f);
             var glassMat = BonelliMaterialFactory.CreateTranslucentBeamMaterial(
                 new Color(0.84f, 0.94f, 1.0f, 0.36f)
             );
@@ -935,7 +935,7 @@ namespace Realities.Unity.World
 
             var oppRoot = new GameObject("OpponentSilhouette");
             oppRoot.transform.SetParent(parent, false);
-            oppRoot.transform.position = new Vector3(0f, 0.62f, 1.18f);
+            oppRoot.transform.position = new Vector3(0f, 0.62f, 1.32f);
 
             var cloak = CreateMeshObject(
                 "OpponentCloak",

@@ -32,7 +32,7 @@
 }
 
 .duelist-plate {
-    width: 390px;
+    width: 450px;
     background-color: rgba(13, 14, 20, 0.94);
     border-color: rgb(226, 180, 79);
     border-top-width: 2px;
@@ -116,6 +116,7 @@
 
 .plate-meta-row {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-start;
 }
@@ -125,12 +126,13 @@
     border-width: 1px;
     border-color: rgba(226, 180, 79, 0.45);
     border-radius: 6px;
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-left: 7px;
+    padding-right: 7px;
     padding-top: 2px;
     padding-bottom: 2px;
-    margin-right: 8px;
-    font-size: 12px;
+    margin-right: 6px;
+    margin-bottom: 3px;
+    font-size: 11px;
     -unity-font-style: bold;
     color: rgb(232, 224, 200);
 }
@@ -346,13 +348,13 @@
     margin-top: 2px;
 }
 
-/* Left High-Detail Card Inspector */
+/* Left High-Detail Card Inspector — Exact 5-Band Card Anatomy */
 .card-inspector {
     position: absolute;
     left: 20px;
-    top: 146px;
-    width: 318px;
-    background-color: rgba(13, 14, 20, 0.95);
+    top: 132px;
+    width: 332px;
+    background-color: rgba(13, 14, 20, 0.96);
     border-top-width: 2px;
     border-left-width: 2px;
     border-right-width: 6px;
@@ -362,79 +364,213 @@
     border-right-color: rgb(8, 8, 12);
     border-bottom-color: rgb(8, 8, 12);
     border-radius: 10px;
-    padding-left: 14px;
-    padding-right: 14px;
-    padding-top: 12px;
-    padding-bottom: 12px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+.inspector-header-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+.inspector-name {
+    flex-grow: 1;
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: rgb(252, 242, 216);
+    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9);
+    white-space: normal;
+    margin-right: 8px;
+}
+
+.inspector-type-badge {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(255, 248, 232);
+    background-color: rgb(46, 98, 178);
+    border-width: 2px;
+    border-color: rgb(255, 234, 168);
+    border-radius: 5px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    letter-spacing: 0.8px;
+}
+
+.inspector-type-badge--villain {
+    background-color: rgb(164, 34, 46);
+    border-color: rgb(255, 164, 146);
+}
+
+.inspector-type-badge--spell {
+    background-color: rgb(104, 52, 168);
+    border-color: rgb(216, 176, 255);
+}
+
+.inspector-type-badge--trap {
+    background-color: rgb(174, 38, 104);
+    border-color: rgb(255, 172, 214);
+}
+
+.inspector-type-badge--field {
+    background-color: rgb(32, 134, 104);
+    border-color: rgb(162, 255, 224);
+}
+
+.inspector-cost-bar {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    background-color: rgba(24, 28, 42, 0.95);
+    border-width: 2px;
+    border-color: rgba(226, 180, 79, 0.72);
+    border-radius: 6px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+}
+
+.inspector-cost-pill {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(255, 232, 148);
+}
+
+.inspector-cost-pill--spell {
+    color: rgb(228, 198, 255);
+}
+
+.inspector-cost-pill--trap {
+    color: rgb(255, 194, 224);
+}
+
+.inspector-cost-pill--field {
+    color: rgb(168, 255, 224);
+}
+
+.inspector-cost-pill--boss {
+    color: rgb(255, 142, 128);
+}
+
+.inspector-universe {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(206, 198, 178);
 }
 
 .inspector-art-frame {
-    width: 286px;
-    height: 312px;
+    width: 304px;
+    height: 226px;
     background-color: rgb(24, 26, 36);
     border-width: 3px;
     border-color: rgb(226, 180, 79);
-    border-radius: 8px;
-    padding: 6px;
+    border-radius: 7px;
+    padding: 3px;
     align-items: center;
     justify-content: center;
-    margin-bottom: 10px;
+    margin-bottom: 7px;
 }
 
 .inspector-art-image {
     width: 100%;
     height: 100%;
-    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-scale-mode: scale-and-crop;
+    border-radius: 4px;
 }
 
-.inspector-name {
-    font-size: 20px;
-    -unity-font-style: bold;
-    color: rgb(252, 242, 216);
-    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9);
-    white-space: normal;
-}
-
-.inspector-universe {
-    font-size: 13px;
-    -unity-font-style: bold;
-    color: rgb(226, 180, 79);
-    margin-top: 2px;
-    margin-bottom: 6px;
-}
-
-.inspector-cost-pill {
-    align-self: flex-start;
-    background-color: rgba(44, 224, 138, 0.16);
+.inspector-desc-box {
+    background-color: rgb(244, 236, 217);
     border-width: 2px;
-    border-color: rgb(44, 224, 138);
+    border-color: rgb(18, 19, 26);
     border-radius: 6px;
-    padding-left: 10px;
-    padding-right: 10px;
-    padding-top: 3px;
-    padding-bottom: 3px;
-    font-size: 12px;
+    overflow: hidden;
+    margin-bottom: 7px;
+}
+
+.inspector-meta-strip {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    background-color: rgb(28, 30, 42);
+    border-bottom-width: 2px;
+    border-bottom-color: rgb(226, 180, 79);
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.inspector-meta-text {
+    font-size: 11px;
     -unity-font-style: bold;
-    color: rgb(186, 255, 220);
-    margin-bottom: 8px;
+    color: rgb(248, 240, 214);
 }
 
-.inspector-cost-pill--spell {
-    background-color: rgba(164, 96, 244, 0.22);
-    border-color: rgb(198, 146, 255);
-    color: rgb(232, 206, 255);
+.inspector-meta-text--fast {
+    color: rgb(118, 246, 255);
 }
 
-.inspector-cost-pill--boss {
-    background-color: rgba(201, 51, 42, 0.24);
-    border-color: rgb(246, 118, 96);
-    color: rgb(255, 214, 204);
+.inspector-meta-text--slow {
+    color: rgb(255, 162, 118);
+}
+
+.inspector-stance-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(255, 224, 146);
+    background-color: rgba(206, 52, 42, 0.36);
+    border-width: 1px;
+    border-color: rgb(246, 138, 108);
+    border-radius: 4px;
+    padding-left: 5px;
+    padding-right: 5px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+}
+
+.inspector-stance-pill--tank {
+    background-color: rgba(38, 108, 206, 0.42);
+    border-color: rgb(146, 206, 255);
+    color: rgb(206, 236, 255);
+}
+
+.inspector-desc {
+    font-size: 12px;
+    color: rgb(24, 24, 30);
+    white-space: normal;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.inspector-bonus-tag {
+    background-color: rgba(226, 180, 79, 0.22);
+    border-width: 1px;
+    border-color: rgb(226, 180, 79);
+    border-radius: 5px;
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(255, 230, 138);
+    margin-bottom: 6px;
+    -unity-text-align: middle-center;
+    white-space: normal;
 }
 
 .stats-row {
     flex-direction: row;
     justify-content: space-between;
-    margin-bottom: 8px;
 }
 
 .stat-shield {
@@ -446,8 +582,8 @@
     border-right-color: rgb(8, 8, 12);
     border-bottom-color: rgb(8, 8, 12);
     border-radius: 6px;
-    padding-top: 5px;
-    padding-bottom: 5px;
+    padding-top: 4px;
+    padding-bottom: 4px;
     padding-left: 8px;
     padding-right: 8px;
     align-items: center;
@@ -467,7 +603,7 @@
 }
 
 .stat-label {
-    font-size: 11px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: rgba(255, 248, 232, 0.85);
     letter-spacing: 1px;
@@ -488,43 +624,34 @@
     color: rgb(255, 170, 152);
 }
 
-.inspector-bonus-tag {
-    background-color: rgba(226, 180, 79, 0.22);
-    border-width: 1px;
-    border-color: rgb(226, 180, 79);
-    border-radius: 5px;
-    padding-left: 8px;
-    padding-right: 8px;
-    padding-top: 3px;
-    padding-bottom: 3px;
-    font-size: 12px;
-    -unity-font-style: bold;
-    color: rgb(255, 230, 138);
-    margin-bottom: 8px;
-    -unity-text-align: middle-center;
-}
-
-.inspector-desc-box {
-    background-color: rgb(244, 236, 217);
-    border-width: 2px;
-    border-color: rgb(18, 19, 26);
-    border-radius: 6px;
-    padding: 9px;
-}
-
-.inspector-desc {
-    font-size: 13px;
-    color: rgb(24, 24, 30);
-    white-space: normal;
-}
-
 .inspector-hint {
-    margin-top: 8px;
-    font-size: 13px;
+    margin-top: 6px;
+    font-size: 12px;
     -unity-font-style: bold;
     color: rgb(44, 224, 138);
     white-space: normal;
     -unity-text-align: middle-center;
+}
+
+.precedence-pill {
+    background-color: rgba(28, 128, 146, 0.34);
+    border-width: 2px;
+    border-color: rgb(96, 232, 255);
+    border-radius: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(198, 250, 255);
+    margin-left: 8px;
+}
+
+.precedence-pill--warn {
+    background-color: rgba(196, 86, 28, 0.36);
+    border-color: rgb(255, 176, 98);
+    color: rgb(255, 232, 198);
 }
 
 /* Bottom Contextual Action Strip */

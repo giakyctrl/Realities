@@ -30,6 +30,16 @@ namespace Realities.Core.Duel
         FaceDownDefense = 2,
     }
 
+    public enum ActiveFormation
+    {
+        Empty = 0,
+        SingleAttacker = 1,
+        SingleTank = 2,
+        TankShieldingAttacker = 3,
+        DualTanks = 4,
+        DualAttackers = 5,
+    }
+
     public enum DuelStatus
     {
         InProgress = 0,
@@ -74,5 +84,11 @@ namespace Realities.Core.Duel
         CannotTransform = 25,
         AlreadyTransformedThisTurn = 26,
         InvalidTransformTarget = 27,
+        CostFourRequiresBothActivesAndTwoBench = 28,
+        TargetBlockedByTank = 29,
+        TrapZoneFull = 30,
+        CannotAttackFromBench = 31,
+        FaceDownCannotAttack = 32,
+        ExcessTributesProvided = 33,
     }
 }

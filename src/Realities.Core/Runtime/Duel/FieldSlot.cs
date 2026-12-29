@@ -5,17 +5,30 @@ namespace Realities.Core.Duel
 {
     public readonly struct FieldSlot : IEquatable<FieldSlot>
     {
-        private FieldSlot(bool isActive, int benchIndex)
+        private FieldSlot(bool isActive, int index)
         {
             IsActive = isActive;
-            BenchIndex = benchIndex;
+            Index = index;
         }
 
         public bool IsActive { get; }
         public bool IsBench => !IsActive;
-        public int BenchIndex { get; }
+        public int Index { get; }
+        public int ActiveIndex => IsActive ? Index : -1;
+        public int BenchIndex => IsActive ? -1 : Index;
 
-        public static FieldSlot Active => new FieldSlot(true, -1);
+        public static FieldSlot Active(int index = 0)
+        {
+            if (index < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(index),
+                    "Active index cannot be negative."
+                );
+            }
+
+            return new FieldSlot(true, index);
+        }
 
         public static FieldSlot Bench(int index)
         {
@@ -32,7 +45,7 @@ namespace Realities.Core.Duel
 
         public bool Equals(FieldSlot other)
         {
-            return IsActive == other.IsActive && BenchIndex == other.BenchIndex;
+            return IsActive == other.IsActive && Index == other.Index;
         }
 
         public override bool Equals(object? obj)
@@ -44,7 +57,7 @@ namespace Realities.Core.Duel
         {
             unchecked
             {
-                return (IsActive ? 1 : 0) * 397 ^ BenchIndex;
+                return (IsActive ? 1 : 0) * 397 ^ Index;
             }
         }
 
@@ -60,7 +73,7 @@ namespace Realities.Core.Duel
 
         public override string ToString()
         {
-            return IsActive ? "Active" : $"Bench[{BenchIndex}]";
+            return IsActive ? $"Active[{Index}]" : $"Bench[{Index}]";
         }
     }
 }

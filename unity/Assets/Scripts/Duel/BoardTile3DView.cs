@@ -1,6 +1,7 @@
 using Realities.Core.Duel;
 using Realities.Unity.Visuals;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Realities.Unity.Duel
 {
@@ -22,6 +23,7 @@ namespace Realities.Unity.Duel
         private TextMesh _comboMesh;
         private string _currentUniverseId = string.Empty;
         private Vector3 _baseLocalPos;
+        private Vector3 _dynamicTargetLocalPos;
         private float _popTimer;
         private TileHighlightState _highlight = TileHighlightState.None;
 
@@ -37,14 +39,15 @@ namespace Realities.Unity.Duel
             Owner = owner;
             Slot = slot;
             _baseLocalPos = transform.localPosition;
+            _dynamicTargetLocalPos = _baseLocalPos;
 
-            var tileW = 0.285f;
-            var tileD = 0.345f;
+            var tileW = 0.235f;
+            var tileD = 0.265f;
 
             var baseGo = new GameObject("TileBase");
             baseGo.transform.SetParent(transform, false);
             baseGo.AddComponent<MeshFilter>().sharedMesh =
-                ProceduralMeshBuilder.GetChamferedTileMesh(tileW, tileD, 0.028f, 0.036f);
+                ProceduralMeshBuilder.GetChamferedTileMesh(tileW, tileD, 0.026f, 0.032f);
             _baseRenderer = baseGo.AddComponent<MeshRenderer>();
             _baseRenderer.material = BonelliMaterialFactory.CreateTexturedInkedMaterial(
                 BonelliMaterialFactory.GetFeltTexture(),
@@ -56,13 +59,13 @@ namespace Realities.Unity.Duel
 
             var rimGo = new GameObject("TileRim");
             rimGo.transform.SetParent(transform, false);
-            rimGo.transform.localPosition = new Vector3(0f, -0.006f, 0f);
+            rimGo.transform.localPosition = new Vector3(0f, -0.005f, 0f);
             rimGo.AddComponent<MeshFilter>().sharedMesh =
                 ProceduralMeshBuilder.GetChamferedTileMesh(
-                    tileW + 0.036f,
-                    tileD + 0.036f,
-                    0.018f,
-                    0.044f
+                    tileW + 0.032f,
+                    tileD + 0.032f,
+                    0.017f,
+                    0.038f
                 );
             _rimRenderer = rimGo.AddComponent<MeshRenderer>();
             _rimRenderer.material = BonelliMaterialFactory.CreateInkedMaterial(
@@ -73,36 +76,50 @@ namespace Realities.Unity.Duel
 
             var labelGo = new GameObject("TileLabel");
             labelGo.transform.SetParent(transform, false);
-            labelGo.transform.localPosition = new Vector3(0f, 0.019f, -tileD * 0.415f);
+            labelGo.transform.localPosition = new Vector3(0f, 0.018f, -tileD * 0.415f);
             labelGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             _labelMesh = labelGo.AddComponent<TextMesh>();
             _labelMesh.text = label;
             _labelMesh.fontSize = 80;
-            _labelMesh.characterSize = 0.0032f;
+            _labelMesh.characterSize = 0.0028f;
             _labelMesh.anchor = TextAnchor.MiddleCenter;
             _labelMesh.alignment = TextAlignment.Center;
             _labelMesh.color = new Color(0.96f, 0.92f, 0.82f, 0.94f);
 
             var comboGo = new GameObject("ComboBadge");
             comboGo.transform.SetParent(transform, false);
-            comboGo.transform.localPosition = new Vector3(0f, 0.105f, tileD * 0.42f);
+            comboGo.transform.localPosition = new Vector3(0f, 0.095f, tileD * 0.43f);
             comboGo.transform.localRotation = Quaternion.Euler(40f, 0f, 0f);
             _comboMesh = comboGo.AddComponent<TextMesh>();
             _comboMesh.text = string.Empty;
             _comboMesh.fontSize = 84;
-            _comboMesh.characterSize = 0.0031f;
+            _comboMesh.characterSize = 0.0026f;
             _comboMesh.anchor = TextAnchor.MiddleCenter;
             _comboMesh.alignment = TextAlignment.Center;
             _comboMesh.color = new Color(1.0f, 0.88f, 0.30f);
 
             var col = gameObject.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, 0.024f, 0f);
-            col.size = new Vector3(tileW + 0.036f, 0.09f, tileD + 0.036f);
+            col.size = new Vector3(tileW + 0.032f, 0.09f, tileD + 0.032f);
         }
 
         public Vector3 GetCardAnchorPosition()
         {
-            return transform.position + new Vector3(0f, 0.034f, 0f);
+            return transform.position + new Vector3(0f, 0.032f, 0f);
+        }
+
+        public void SetDynamicTargetPosition(Vector3 worldPos, bool animate)
+        {
+            var localTarget =
+                transform.parent != null
+                    ? transform.parent.InverseTransformPoint(worldPos)
+                    : worldPos;
+            _dynamicTargetLocalPos = localTarget;
+            if (!animate)
+            {
+                _baseLocalPos = localTarget;
+                transform.localPosition = localTarget;
+            }
         }
 
         public void SetTerrain(string universeId, bool animate)
@@ -140,7 +157,14 @@ namespace Realities.Unity.Duel
             }
         }
 
-        public void SetComboState(bool hasAffinity, bool hasResonance, int atkBonus, int defBonus)
+        public void SetComboState(
+            bool hasAffinity,
+            bool hasResonance,
+            int genericBonus,
+            int atkBonus,
+            int defBonus,
+            int weightMod
+        )
         {
             if (_comboMesh == null)
             {
@@ -149,25 +173,44 @@ namespace Realities.Unity.Duel
 
             if (hasResonance)
             {
-                _comboMesh.text = "RISONANZA " + FormatSigned(atkBonus) + " ATK";
+                var parts = "RISONANZA";
+                if (genericBonus != 0)
+                {
+                    parts += " " + FormatSigned(genericBonus) + " GEN";
+                }
+
+                if (weightMod != 0)
+                {
+                    parts += " " + FormatSigned(weightMod) + "P";
+                }
+
+                _comboMesh.text = parts;
                 _comboMesh.color = new Color(1.0f, 0.86f, 0.24f);
             }
-            else if (hasAffinity && (atkBonus != 0 || defBonus != 0))
+            else if (
+                hasAffinity
+                && (genericBonus != 0 || atkBonus != 0 || defBonus != 0 || weightMod != 0)
+            )
             {
                 var text = string.Empty;
+                if (genericBonus != 0)
+                {
+                    text += FormatSigned(genericBonus) + " GEN";
+                }
+
                 if (atkBonus != 0)
                 {
-                    text += FormatSigned(atkBonus) + " ATK";
+                    text += (text.Length > 0 ? " " : "") + FormatSigned(atkBonus) + " ATK";
                 }
 
                 if (defBonus != 0)
                 {
-                    if (text.Length > 0)
-                    {
-                        text += " ";
-                    }
+                    text += (text.Length > 0 ? " " : "") + FormatSigned(defBonus) + " DEF";
+                }
 
-                    text += FormatSigned(defBonus) + " DEF";
+                if (weightMod != 0)
+                {
+                    text += (text.Length > 0 ? " " : "") + FormatSigned(weightMod) + "P";
                 }
 
                 _comboMesh.text = text;
@@ -194,13 +237,19 @@ namespace Realities.Unity.Duel
 
         private void Update()
         {
+            _baseLocalPos = Vector3.Lerp(
+                _baseLocalPos,
+                _dynamicTargetLocalPos,
+                Mathf.Clamp01(Time.deltaTime * 9f)
+            );
+
             if (_popTimer > 0f)
             {
                 _popTimer -= Time.deltaTime;
                 var progress = 1f - Mathf.Clamp01(_popTimer / 0.42f);
                 var elastic = Mathf.Sin(progress * Mathf.PI) * (1f - progress * 0.35f);
-                transform.localPosition = _baseLocalPos + new Vector3(0f, elastic * 0.062f, 0f);
-                var scalePop = 1f + elastic * 0.08f;
+                transform.localPosition = _baseLocalPos + new Vector3(0f, elastic * 0.056f, 0f);
+                var scalePop = 1f + elastic * 0.07f;
                 transform.localScale = new Vector3(scalePop, 1f, scalePop);
             }
             else
@@ -270,12 +319,12 @@ namespace Realities.Unity.Duel
 
             _propRoot = new GameObject("BiomeDiorama_" + universeId);
             _propRoot.transform.SetParent(transform, false);
+            _propRoot.transform.localScale = Vector3.one * 0.84f;
 
             var crystalMesh = ProceduralMeshBuilder.GetCrystalMesh(0.018f, 0.068f);
 
             if (universeId == "vanguard_prime")
             {
-                // Sleek beveled tech pylons + floating cyan crystals + holographic base rings.
                 var pylonMat = BonelliMaterialFactory.CreateInkedMaterial(
                     new Color(0.84f, 0.90f, 0.98f),
                     0.003f,
@@ -319,18 +368,10 @@ namespace Realities.Unity.Duel
                     Quaternion.identity,
                     glowMat
                 );
-                CreateMeshProp(
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.068f, 0.012f, 0.022f, 0.005f),
-                    _propRoot.transform,
-                    new Vector3(0f, 0.020f, -0.146f),
-                    Quaternion.identity,
-                    glowMat
-                );
-                CreateBiomeParticles(_propRoot.transform, color, 6f);
+                CreateBiomeParticles(_propRoot.transform, color, 5f);
             }
             else if (universeId == "noir_citadel")
             {
-                // Gothic wrought-iron lamp post + glowing warm halo + arched stone parapet.
                 var slateMat = BonelliMaterialFactory.CreateInkedMaterial(
                     new Color(0.18f, 0.20f, 0.26f),
                     0.003f,
@@ -375,18 +416,10 @@ namespace Realities.Unity.Duel
                     Quaternion.identity,
                     slateMat
                 );
-                CreateMeshProp(
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.095f, 0.022f, 0.046f, 0.008f),
-                    _propRoot.transform,
-                    new Vector3(0.070f, 0.022f, 0.142f),
-                    Quaternion.identity,
-                    slateMat
-                );
-                CreateBiomeParticles(_propRoot.transform, new Color(0.75f, 0.84f, 1.0f), 5f);
+                CreateBiomeParticles(_propRoot.transform, new Color(0.75f, 0.84f, 1.0f), 4f);
             }
             else if (universeId == "toon_rift")
             {
-                // Swirling emerald-gold prism rift crystals + floating arc gate.
                 var goldMat = BonelliMaterialFactory.CreateInkedMaterial(
                     color,
                     0.003f,
@@ -420,11 +453,10 @@ namespace Realities.Unity.Duel
                     emeraldGlow
                 );
                 portal.transform.localScale = new Vector3(1.5f, 0.45f, 1.5f);
-                CreateBiomeParticles(_propRoot.transform, new Color(0.98f, 0.82f, 0.24f), 7f);
+                CreateBiomeParticles(_propRoot.transform, new Color(0.98f, 0.82f, 0.24f), 6f);
             }
             else if (universeId == "abyssal_forge")
             {
-                // Jagged volcanic caldera spires + glowing twin magma fissures.
                 var obsidianMat = BonelliMaterialFactory.CreateInkedMaterial(
                     new Color(0.14f, 0.10f, 0.12f),
                     0.003f,
@@ -451,27 +483,13 @@ namespace Realities.Unity.Duel
                     obsidianMat
                 );
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetCrystalMesh(0.018f, 0.068f),
-                    _propRoot.transform,
-                    new Vector3(-0.088f, 0.036f, 0.146f),
-                    Quaternion.Euler(10f, -15f, -8f),
-                    obsidianMat
-                );
-                CreateMeshProp(
                     ProceduralMeshBuilder.GetBeveledBoxMesh(0.21f, 0.009f, 0.022f, 0.005f),
                     _propRoot.transform,
                     new Vector3(0f, 0.017f, 0.146f),
                     Quaternion.identity,
                     lavaMat
                 );
-                CreateMeshProp(
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.12f, 0.008f, 0.016f, 0.004f),
-                    _propRoot.transform,
-                    new Vector3(0f, 0.016f, -0.148f),
-                    Quaternion.identity,
-                    lavaMat
-                );
-                CreateBiomeParticles(_propRoot.transform, new Color(1.0f, 0.44f, 0.16f), 8f);
+                CreateBiomeParticles(_propRoot.transform, new Color(1.0f, 0.44f, 0.16f), 6f);
             }
         }
 
@@ -503,9 +521,9 @@ namespace Realities.Unity.Duel
             main.loop = true;
             main.startLifetime = new ParticleSystem.MinMaxCurve(1.0f, 1.8f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.08f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.018f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.016f);
             main.startColor = new Color(color.r, color.g, color.b, 0.72f);
-            main.maxParticles = 14;
+            main.maxParticles = 12;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
 
             var emission = ps.emission;
@@ -513,7 +531,7 @@ namespace Realities.Unity.Duel
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(0.24f, 0.02f, 0.28f);
+            shape.scale = new Vector3(0.20f, 0.02f, 0.22f);
 
             var velocity = ps.velocityOverLifetime;
             velocity.enabled = true;
