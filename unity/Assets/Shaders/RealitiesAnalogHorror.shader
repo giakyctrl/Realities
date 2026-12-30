@@ -4,20 +4,21 @@ Shader "Realities/AnalogHorror"
     {
         _BaseMap ("Base Map", 2D) = "white" {}
         _BaseColor ("Base Color", Color) = (0.72, 0.70, 0.66, 1)
-        _MidColor ("Midtone Color", Color) = (0.34, 0.36, 0.42, 1)
-        _ShadowColor ("Shadow Color", Color) = (0.04, 0.05, 0.08, 1)
+        _MidColor ("Midtone Color", Color) = (0.58, 0.62, 0.72, 1)
+        _ShadowColor ("Shadow Color", Color) = (0.18, 0.21, 0.30, 1)
         _OutlineColor ("Ink Outline Color", Color) = (0.02, 0.02, 0.03, 1)
         _OutlineWidth ("Ink Outline Width", Range(0, 0.05)) = 0.0025
-        _HatchStrength ("Crosshatch Strength", Range(0, 1)) = 0.28
+        _HatchStrength ("Crosshatch Strength", Range(0, 1)) = 0.14
         _HatchScale ("Crosshatch Scale", Range(1, 30)) = 10.5
-        _DitherStrength ("Bayer Dither Strength", Range(0, 1)) = 0.22
-        _ColorSteps ("Retro Color Steps", Range(8, 64)) = 28.0
-        _VertexSnap ("PS1 Vertex Snap Grid", Range(0, 320)) = 140.0
+        _DitherStrength ("Bayer Dither Strength", Range(0, 1)) = 0.05
+        _ColorSteps ("Retro Color Steps", Range(0, 64)) = 0.0
+        _VertexSnap ("PS1 Vertex Snap Grid", Range(0, 320)) = 0.0
         _RimColor ("Rim Color", Color) = (0.36, 0.78, 0.88, 1)
         _RimPower ("Rim Power", Range(1, 8)) = 3.6
         _SpecColor ("Specular Color", Color) = (0.68, 0.78, 0.86, 1)
         _SpecSmoothness ("Specular Smoothness", Range(0.05, 1)) = 0.20
         _EmissionMap ("Emission Map", 2D) = "white" {}
+        _UseEmissionMap ("Use Emission Map", Float) = 0.0
         [HDR] _EmissionColor ("Emission Color", Color) = (0, 0, 0, 1)
     }
 
@@ -43,10 +44,10 @@ Shader "Realities/AnalogHorror"
             #pragma fragment frag
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
-            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile_fragment _ REALITIES_TOASTER_MODE
-            #pragma shader_feature_local_fragment _REALITIES_EMISSION_MAP
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -74,6 +75,7 @@ Shader "Realities/AnalogHorror"
                 float4 _SpecColor;
                 float _SpecSmoothness;
                 float4 _EmissionColor;
+                float _UseEmissionMap;
             CBUFFER_END
 
             struct Attributes
@@ -154,6 +156,25 @@ Shader "Realities/AnalogHorror"
                 return g * 0.032;
             }
 
+            void AccumulateAdditionalLight(
+                Light addLight,
+                float3 normalWS,
+                float3 viewDirWS,
+                float specPower,
+                inout float lightEnergy,
+                inout half3 lightTint,
+                inout float specAccum
+            )
+            {
+                float atten = addLight.distanceAttenuation * addLight.shadowAttenuation;
+                float ndl = saturate(dot(normalWS, addLight.direction)) * atten;
+                float lum = dot(addLight.color, float3(0.299, 0.587, 0.114));
+                lightEnergy += ndl * lum;
+                lightTint += addLight.color * ndl;
+                float3 halfAdd = normalize(addLight.direction + viewDirWS);
+                specAccum += pow(saturate(dot(normalWS, halfAdd)), specPower) * ndl * lum * 0.55;
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
@@ -166,81 +187,78 @@ Shader "Realities/AnalogHorror"
                 float lightEnergy = mainNdotL * dot(mainLight.color, float3(0.299, 0.587, 0.114));
                 half3 lightTint = mainLight.color * mainNdotL;
 
-                #ifndef REALITIES_TOASTER_MODE
                 float specPower = lerp(10.0, 80.0, _SpecSmoothness);
                 float3 halfMain = normalize(mainLight.direction + viewDirWS);
                 float specAccum = pow(saturate(dot(normalWS, halfMain)), specPower) * mainNdotL * 0.35;
-                #endif
 
-                #ifdef _ADDITIONAL_LIGHTS
-                uint additionalCount = GetAdditionalLightsCount();
-                for (uint idx = 0u; idx < additionalCount; idx++)
+                InputData inputData = (InputData)0;
+                inputData.positionWS = i.positionWS;
+                inputData.normalWS = normalWS;
+                inputData.viewDirectionWS = viewDirWS;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionHCS);
+
+                #if defined(_ADDITIONAL_LIGHTS)
+                uint pixelLightCount = GetAdditionalLightsCount();
+                #if USE_CLUSTER_LIGHT_LOOP
+                UNITY_LOOP for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
                 {
-                    Light addLight = GetAdditionalLight(idx, i.positionWS);
-                    float atten = addLight.distanceAttenuation * addLight.shadowAttenuation;
-                    float ndl = saturate(dot(normalWS, addLight.direction)) * atten;
-                    float lum = dot(addLight.color, float3(0.299, 0.587, 0.114));
-                    lightEnergy += ndl * lum;
-                    lightTint += addLight.color * ndl;
-
-                    #ifndef REALITIES_TOASTER_MODE
-                    float3 halfAdd = normalize(addLight.direction + viewDirWS);
-                    specAccum += pow(saturate(dot(normalWS, halfAdd)), specPower) * ndl * lum * 0.55;
-                    #endif
+                    Light addLight = GetAdditionalLight(lightIndex, inputData.positionWS, half4(1, 1, 1, 1));
+                    AccumulateAdditionalLight(addLight, normalWS, viewDirWS, specPower, lightEnergy, lightTint, specAccum);
                 }
+                #endif
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    Light addLight = GetAdditionalLight(lightIndex, inputData.positionWS, half4(1, 1, 1, 1));
+                    AccumulateAdditionalLight(addLight, normalWS, viewDirWS, specPower, lightEnergy, lightTint, specAccum);
+                LIGHT_LOOP_END
                 #endif
 
                 half bayer = ComputeBayer4x4(i.positionHCS.xy);
-                float ditherBias = bayer * _DitherStrength * 0.34;
+                float ditherBias = bayer * _DitherStrength * 0.24;
 
-                // 3-band dark horror woodcut ramp with Bayer-dithered shadow transitions
-                float band = saturate(lightEnergy * 0.78 + 0.08 + ditherBias);
-                float midStep = smoothstep(0.18, 0.32, band);
-                float litStep = smoothstep(0.56, 0.72, band);
+                // 3-band crisp atmospheric woodcut ramp
+                float band = saturate(lightEnergy * 0.72 + 0.20 + ditherBias);
+                float midStep = smoothstep(0.16, 0.34, band);
+                float litStep = smoothstep(0.54, 0.74, band);
 
                 half3 toonTone = lerp(_ShadowColor.rgb, _MidColor.rgb, midStep);
-                toonTone = lerp(toonTone, half3(0.92, 0.94, 0.98), litStep);
+                toonTone = lerp(toonTone, half3(1.18, 1.20, 1.24), litStep);
 
-                // Cold murky abyss bounce from above, dim slate fill below
+                // Cosmic Vorton hemisphere bounce so shadowed stone/bricks stay readable
                 float hemi = normalWS.y * 0.5 + 0.5;
-                half3 hemiFill = lerp(half3(0.05, 0.06, 0.09), half3(0.08, 0.10, 0.15), hemi) * (1.0 - litStep * 0.55);
+                half3 hemiFill = lerp(half3(0.20, 0.24, 0.34), half3(0.32, 0.38, 0.52), hemi) * (1.0 - litStep * 0.48);
 
-                #ifndef REALITIES_TOASTER_MODE
-                // Woodcut crosshatching strictly in deep shadows
-                float shadowAmount = 1.0 - smoothstep(0.14, 0.48, band);
+                // Subtle woodcut crosshatching strictly in deep shadows
+                float shadowAmount = 1.0 - smoothstep(0.12, 0.42, band);
                 float2 hatchCoords = i.positionWS.xy + i.positionWS.zy * 0.68;
                 half hatch = ComputeCrosshatchAA(hatchCoords, shadowAmount);
                 toonTone *= (1.0 - hatch);
 
-                float crispSpec = smoothstep(0.24, 0.40, specAccum) * _SpecSmoothness;
-                half3 specHighlight = _SpecColor.rgb * crispSpec * 0.52;
+                float crispSpec = smoothstep(0.22, 0.42, specAccum) * _SpecSmoothness;
+                half3 specHighlight = _SpecColor.rgb * crispSpec * 0.58;
 
-                half grit = ComputeAnalogGrit(i.positionWS.xz + i.positionWS.yy * 0.5);
-                #else
-                half3 specHighlight = half3(0.0, 0.0, 0.0);
-                half grit = 0.0;
-                #endif
+                half grit = ComputeAnalogGrit(i.positionWS.xz + i.positionWS.yy * 0.5) * 0.55;
 
                 float rim = pow(1.0 - saturate(dot(normalWS, viewDirWS)), _RimPower);
-                half3 rimGlow = _RimColor.rgb * smoothstep(0.46, 0.76, rim) * 0.22;
+                half3 rimGlow = _RimColor.rgb * smoothstep(0.42, 0.74, rim) * 0.34;
 
-                half3 tintMix = lerp(half3(1.0, 1.0, 1.0), saturate(lightTint * 1.15 + 0.22), 0.62);
+                // Preserve light hue (cyan/violet/amber Toy Pad bounce) without darkening unlit areas
+                half3 coloredLight = lightTint / max(lightEnergy, 0.001);
+                half3 tintMix = lerp(half3(1.0, 1.0, 1.0), saturate(coloredLight * 1.15), saturate(lightEnergy * 0.45) * 0.50);
 
                 half3 litColor = albedo * (toonTone * tintMix + hemiFill + grit) + specHighlight + rimGlow;
 
-                // Retro PS1 Bayer dither + color quantization on lit surface (preserve crisp HDR emission)
                 if (_ColorSteps >= 8.0)
                 {
                     litColor = max(half3(0.0, 0.0, 0.0), litColor + bayer * (_DitherStrength / _ColorSteps));
                     litColor = floor(litColor * _ColorSteps + 0.5) / _ColorSteps;
                 }
 
-                #ifdef _REALITIES_EMISSION_MAP
-                half3 emissionSample = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb;
-                half3 finalColor = litColor + emissionSample * _EmissionColor.rgb;
-                #else
-                half3 finalColor = litColor + _EmissionColor.rgb;
-                #endif
+                half3 emissionTerm = _EmissionColor.rgb;
+                if (_UseEmissionMap > 0.5)
+                {
+                    emissionTerm *= SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb;
+                }
+                half3 finalColor = litColor + emissionTerm;
                 finalColor = MixFog(finalColor, i.fogFactor);
                 return half4(finalColor, 1.0);
             }
@@ -280,6 +298,7 @@ Shader "Realities/AnalogHorror"
                 float4 _SpecColor;
                 float _SpecSmoothness;
                 float4 _EmissionColor;
+                float _UseEmissionMap;
             CBUFFER_END
 
             struct Attributes
@@ -364,6 +383,7 @@ Shader "Realities/AnalogHorror"
                 float4 _SpecColor;
                 float _SpecSmoothness;
                 float4 _EmissionColor;
+                float _UseEmissionMap;
             CBUFFER_END
 
             float3 _LightDirection;

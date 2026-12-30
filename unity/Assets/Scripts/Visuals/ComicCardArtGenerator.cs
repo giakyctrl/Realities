@@ -16,12 +16,8 @@ namespace Realities.Unity.Visuals
     {
         private const int Width = 512;
         private const int Height = 716;
-        private const int TexWidth = 512;
-        private const int TexHeight = 512;
-
         private static Texture2D _cardBack = null;
         private static Color32[] _workBuffer = null;
-        private static Color32[] _potBuffer = null;
         private static readonly Dictionary<string, Texture2D> FrontCache =
             new Dictionary<string, Texture2D>();
 
@@ -33,16 +29,6 @@ namespace Realities.Unity.Visuals
             }
 
             return _workBuffer;
-        }
-
-        private static Color32[] GetPotBuffer()
-        {
-            if (_potBuffer == null || _potBuffer.Length != TexWidth * TexHeight)
-            {
-                _potBuffer = new Color32[TexWidth * TexHeight];
-            }
-
-            return _potBuffer;
         }
 
         public static Color GetCardTypeColor(CardType cardType, string universeId)
@@ -84,8 +70,7 @@ namespace Realities.Unity.Visuals
                 false,
                 true,
                 true,
-                4,
-                true
+                4
             );
             if (loaded != null)
             {
@@ -123,7 +108,8 @@ namespace Realities.Unity.Visuals
             DrawTriangleOutline(pixels, cx - 72f, cy - 114f, 20f, 3f, cyan);
             DrawTriangleOutline(pixels, cx + 72f, cy - 114f, 20f, 3f, amber);
 
-            UploadPotTexture(tex, pixels);
+            tex.SetPixels32(pixels);
+            tex.Apply(true, true);
             _cardBack = tex;
             return _cardBack;
         }
@@ -135,7 +121,7 @@ namespace Realities.Unity.Visuals
                     ? requiredCrystals
                     : DuelRules.SpeedDuel.GetRequiredTributes(card);
             var cacheKey =
-                card.Id + "_" + card.CardType + "_" + cost + "_" + card.TributeValue + "_v3_vorton";
+                card.Id + "_" + card.CardType + "_" + cost + "_" + card.TributeValue + "_v4_vorton";
             if (FrontCache.TryGetValue(cacheKey, out var existing) && existing != null)
             {
                 return existing;
@@ -220,8 +206,7 @@ namespace Realities.Unity.Visuals
                 false,
                 false,
                 false,
-                0,
-                false
+                0
             );
             if (artTex != null)
             {
@@ -299,7 +284,8 @@ namespace Realities.Unity.Visuals
                 DrawTriangleOutline(pixels, 458f, 55f, 10f, 2f, universeAccent);
             }
 
-            UploadPotTexture(tex, pixels);
+            tex.SetPixels32(pixels);
+            tex.Apply(true, true);
             FrontCache[cacheKey] = tex;
             return tex;
         }
@@ -758,39 +744,6 @@ namespace Realities.Unity.Visuals
             );
         }
 
-        private static void UploadPotTexture(Texture2D tex, Color32[] layoutPixels)
-        {
-            var pot = GetPotBuffer();
-            var invDstH = 1f / (TexHeight - 1);
-            for (var y = 0; y < TexHeight; y++)
-            {
-                var v = (y * invDstH) * (Height - 1);
-                var y0 = Mathf.FloorToInt(v);
-                var y1 = Mathf.Min(Height - 1, y0 + 1);
-                var fy = v - y0;
-                var row0 = y0 * Width;
-                var row1 = y1 * Width;
-                var dstRow = y * TexWidth;
-
-                for (var x = 0; x < TexWidth; x++)
-                {
-                    var c0 = layoutPixels[row0 + x];
-                    var c1 = layoutPixels[row1 + x];
-                    pot[dstRow + x] = new Color32(
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(c0.r, c1.r, fy)), 0, 255),
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(c0.g, c1.g, fy)), 0, 255),
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(c0.b, c1.b, fy)), 0, 255),
-                        255
-                    );
-                }
-            }
-
-            tex.SetPixels32(pot);
-            tex.Apply(true, false);
-            tex.Compress(false);
-            tex.Apply(false, true);
-        }
-
         private static void DrawFallbackCrest(
             Color32[] pixels,
             float cx,
@@ -822,7 +775,7 @@ namespace Realities.Unity.Visuals
 
         private static Texture2D CreateTexture()
         {
-            var tex = new Texture2D(TexWidth, TexHeight, TextureFormat.RGB24, true);
+            var tex = new Texture2D(Width, Height, TextureFormat.RGBA32, true);
             tex.filterMode = FilterMode.Trilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.anisoLevel = 4;

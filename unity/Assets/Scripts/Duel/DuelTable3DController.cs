@@ -375,20 +375,20 @@ namespace Realities.Unity.Duel
                 0.014f,
                 0.018f
             );
-            var darkRim = Color.Lerp(rimColor, new Color(0.08f, 0.09f, 0.12f), 0.56f);
+            var baseTint = Color.Lerp(rimColor, new Color(0.38f, 0.42f, 0.52f), 0.45f);
             var padMr = go.AddComponent<MeshRenderer>();
             padMr.sharedMaterial = BonelliMaterialFactory.CreateAnalogMaterial(
                 BonelliMaterialFactory.GetVortonStoneTexture(),
-                darkRim,
+                baseTint,
                 new Vector2(1.2f, 1.2f),
                 0.002f,
-                0.26f,
-                0.22f,
-                140f,
-                26f,
+                0.12f,
+                0.04f,
+                0f,
+                0f,
                 null,
-                rimColor * 0.22f,
-                0.26f
+                rimColor * 0.36f,
+                0.32f
             );
 
             var studsGo = new GameObject("PadCornerStuds");

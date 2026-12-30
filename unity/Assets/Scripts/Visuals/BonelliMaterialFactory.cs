@@ -70,6 +70,7 @@ namespace Realities.Unity.Visuals
         private static readonly int RimColorId = Shader.PropertyToID("_RimColor");
         private static readonly int SpecSmoothnessId = Shader.PropertyToID("_SpecSmoothness");
         private static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
+        private static readonly int UseEmissionMapId = Shader.PropertyToID("_UseEmissionMap");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private static readonly int SurfaceId = Shader.PropertyToID("_Surface");
         private static readonly int BlendId = Shader.PropertyToID("_Blend");
@@ -180,8 +181,7 @@ namespace Realities.Unity.Visuals
             bool repeat = true,
             bool trilinear = false,
             bool markNonReadable = true,
-            int anisoLevel = 4,
-            bool compress = true
+            int anisoLevel = 4
         )
         {
             var fullPath = Path.Combine(Application.streamingAssetsPath, relativePath);
@@ -192,31 +192,6 @@ namespace Realities.Unity.Visuals
 
             var bytes = File.ReadAllBytes(fullPath);
             var tex = new Texture2D(2, 2, TextureFormat.RGBA32, trilinear);
-            if (compress && markNonReadable)
-            {
-                if (!ImageConversion.LoadImage(tex, bytes, false))
-                {
-                    Object.Destroy(tex);
-                    return null;
-                }
-
-                tex.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-                tex.filterMode = trilinear ? FilterMode.Trilinear : FilterMode.Bilinear;
-                tex.anisoLevel = anisoLevel;
-                if ((tex.width & 3) == 0 && (tex.height & 3) == 0)
-                {
-                    tex.Apply(trilinear, false);
-                    tex.Compress(false);
-                    tex.Apply(false, true);
-                }
-                else
-                {
-                    tex.Apply(trilinear, true);
-                }
-
-                return tex;
-            }
-
             if (!ImageConversion.LoadImage(tex, bytes, markNonReadable))
             {
                 Object.Destroy(tex);
@@ -334,10 +309,10 @@ namespace Realities.Unity.Visuals
             Color baseColor,
             Vector2 tiling,
             float outlineWidth = 0.0025f,
-            float hatchStrength = 0.26f,
-            float ditherStrength = 0.22f,
-            float vertexSnap = 140f,
-            float colorSteps = 28f,
+            float hatchStrength = 0.14f,
+            float ditherStrength = 0.05f,
+            float vertexSnap = 0f,
+            float colorSteps = 0f,
             Texture2D emissionMap = null,
             Color? emissionColor = null,
             float specSmoothness = 0.20f,
@@ -359,8 +334,8 @@ namespace Realities.Unity.Visuals
                 }
 
                 mat.SetColor(BaseColorId, baseColor);
-                mat.SetColor(MidColorId, new Color(0.36f, 0.39f, 0.45f, 1f));
-                mat.SetColor(ShadowColorId, new Color(0.04f, 0.05f, 0.08f, 1f));
+                mat.SetColor(MidColorId, new Color(0.58f, 0.62f, 0.72f, 1f));
+                mat.SetColor(ShadowColorId, new Color(0.18f, 0.21f, 0.30f, 1f));
                 mat.SetColor(OutlineColorId, InkBlack);
                 mat.SetFloat(OutlineWidthId, clampedOutline);
                 mat.SetFloat(HatchStrengthId, Mathf.Clamp01(hatchStrength));
@@ -386,15 +361,16 @@ namespace Realities.Unity.Visuals
                     mat.SetColor(RimColorId, rimColor.Value);
                 }
 
-                if (emissionMap != null && mat.HasProperty(EmissionMapId))
+                var hasEmissionMap = emissionMap != null && mat.HasProperty(EmissionMapId);
+                if (hasEmissionMap)
                 {
                     mat.SetTexture(EmissionMapId, emissionMap);
                     mat.SetTextureScale(EmissionMapId, tiling);
-                    mat.EnableKeyword("_REALITIES_EMISSION_MAP");
                 }
-                else
+
+                if (mat.HasProperty(UseEmissionMapId))
                 {
-                    mat.DisableKeyword("_REALITIES_EMISSION_MAP");
+                    mat.SetFloat(UseEmissionMapId, hasEmissionMap ? 1f : 0f);
                 }
 
                 if (emissionColor.HasValue)
@@ -448,7 +424,7 @@ namespace Realities.Unity.Visuals
         public static Material CreateInkedMaterial(
             Color baseColor,
             float outlineWidth = 0.0025f,
-            float hatchStrength = 0.24f,
+            float hatchStrength = 0.14f,
             Color? emission = null,
             float specSmoothness = 0.20f
         )
@@ -459,9 +435,9 @@ namespace Realities.Unity.Visuals
                 Vector2.one,
                 outlineWidth,
                 hatchStrength,
-                0.22f,
-                140f,
-                28f,
+                0.05f,
+                0f,
+                0f,
                 null,
                 emission,
                 specSmoothness
@@ -473,7 +449,7 @@ namespace Realities.Unity.Visuals
             Color tint,
             Vector2 tiling,
             float outlineWidth = 0.002f,
-            float hatchStrength = 0.22f,
+            float hatchStrength = 0.14f,
             Color? emission = null,
             float specSmoothness = 0.18f
         )
@@ -484,9 +460,9 @@ namespace Realities.Unity.Visuals
                 tiling,
                 outlineWidth,
                 hatchStrength,
-                0.22f,
-                140f,
-                28f,
+                0.05f,
+                0f,
+                0f,
                 null,
                 emission,
                 specSmoothness
@@ -505,60 +481,47 @@ namespace Realities.Unity.Visuals
             }
 
             Material mat;
-            var shader = GetToonShader();
-            if (shader != null && shader.isSupported)
+            var lit = GetUrpLitShader();
+            if (lit != null && lit.isSupported)
             {
-                mat = CreateAnalogMaterial(
-                    texture,
-                    Color.white,
-                    Vector2.one,
-                    0f,
-                    0.06f,
-                    0.14f,
-                    0f,
-                    36f,
-                    texture,
-                    new Color(0.34f, 0.32f, 0.28f, 1f),
-                    0.10f,
-                    new Color(0.30f, 0.56f, 0.64f, 1f)
-                );
-                mat.SetColor(MidColorId, new Color(0.74f, 0.70f, 0.64f, 1f));
-                mat.SetColor(ShadowColorId, new Color(0.28f, 0.26f, 0.26f, 1f));
+                mat = new Material(lit);
+                mat.enableInstancing = true;
+                mat.SetTexture(BaseMapId, texture);
+                mat.SetColor(BaseColorId, Color.white);
+                mat.SetFloat(SmoothnessId, 0.24f);
+                mat.SetFloat(MetallicId, 0.04f);
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture(EmissionMapId, texture);
+                mat.SetColor(EmissionColorId, new Color(0.68f, 0.66f, 0.62f, 1f));
             }
             else
             {
-                var lit = GetUrpLitShader();
-                if (lit != null && lit.isSupported)
+                var unlit = GetUrpUnlitShader();
+                if (unlit != null && unlit.isSupported)
                 {
-                    mat = new Material(lit);
+                    mat = new Material(unlit);
                     mat.enableInstancing = true;
                     mat.SetTexture(BaseMapId, texture);
                     mat.SetColor(BaseColorId, Color.white);
-                    mat.SetFloat(SmoothnessId, 0.10f);
-                    mat.SetFloat(MetallicId, 0.02f);
-                    mat.EnableKeyword("_EMISSION");
-                    mat.SetTexture(EmissionMapId, texture);
-                    mat.SetColor(EmissionColorId, new Color(0.36f, 0.34f, 0.30f, 1f));
                 }
                 else
                 {
-                    var unlit = GetUrpUnlitShader();
-                    if (unlit != null && unlit.isSupported)
-                    {
-                        mat = new Material(unlit);
-                        mat.enableInstancing = true;
-                        mat.SetTexture(BaseMapId, texture);
-                        mat.SetColor(BaseColorId, Color.white);
-                    }
-                    else
-                    {
-                        mat = CreateInkedMaterial(
-                            Color.white,
-                            0f,
-                            0f,
-                            new Color(0.18f, 0.16f, 0.14f)
-                        );
-                    }
+                    mat = CreateAnalogMaterial(
+                        texture,
+                        Color.white,
+                        Vector2.one,
+                        0f,
+                        0.04f,
+                        0f,
+                        0f,
+                        0f,
+                        texture,
+                        new Color(0.55f, 0.52f, 0.48f, 1f),
+                        0.16f,
+                        new Color(0.36f, 0.72f, 0.84f, 1f)
+                    );
+                    mat.SetColor(MidColorId, new Color(0.84f, 0.80f, 0.74f, 1f));
+                    mat.SetColor(ShadowColorId, new Color(0.46f, 0.44f, 0.42f, 1f));
                 }
             }
 
@@ -575,9 +538,9 @@ namespace Realities.Unity.Visuals
             if (_sharedCardEdgeMat == null)
             {
                 _sharedCardEdgeMat = CreateInkedMaterial(
-                    new Color(0.08f, 0.06f, 0.05f),
+                    new Color(0.20f, 0.17f, 0.14f),
                     0.0012f,
-                    0.20f
+                    0.10f
                 );
             }
 
@@ -590,16 +553,16 @@ namespace Realities.Unity.Visuals
             {
                 _sharedTileStudMat = CreateAnalogMaterial(
                     GetLegoBrickTexture(),
-                    new Color(0.32f, 0.35f, 0.42f),
+                    new Color(0.74f, 0.80f, 0.90f),
                     Vector2.one,
                     0.001f,
-                    0.24f,
-                    0.20f,
-                    140f,
-                    24f,
+                    0.10f,
+                    0.04f,
+                    0f,
+                    0f,
                     null,
                     null,
-                    0.30f
+                    0.42f
                 );
             }
 
@@ -612,16 +575,16 @@ namespace Realities.Unity.Visuals
             {
                 _sharedBiomeDarkBrickMat = CreateAnalogMaterial(
                     GetLegoBrickTexture(),
-                    new Color(0.24f, 0.26f, 0.34f),
+                    new Color(0.66f, 0.72f, 0.82f),
                     Vector2.one,
-                    0.002f,
-                    0.28f,
-                    0.22f,
-                    140f,
-                    24f,
+                    0.0018f,
+                    0.12f,
+                    0.04f,
+                    0f,
+                    0f,
                     null,
                     null,
-                    0.28f
+                    0.36f
                 );
             }
 
@@ -654,16 +617,16 @@ namespace Realities.Unity.Visuals
             {
                 _sharedDeckStackMat = CreateAnalogMaterial(
                     GetAgedParchmentTexture(),
-                    new Color(0.32f, 0.27f, 0.21f),
+                    new Color(0.76f, 0.68f, 0.54f),
                     Vector2.one,
-                    0.002f,
-                    0.28f,
-                    0.20f,
-                    140f,
-                    26f,
+                    0.0018f,
+                    0.12f,
+                    0.04f,
+                    0f,
+                    0f,
                     null,
                     null,
-                    0.12f
+                    0.16f
                 );
             }
 
@@ -676,16 +639,16 @@ namespace Realities.Unity.Visuals
             {
                 _sharedGraveStackMat = CreateAnalogMaterial(
                     GetAgedParchmentTexture(),
-                    new Color(0.24f, 0.19f, 0.17f),
+                    new Color(0.60f, 0.52f, 0.48f),
                     Vector2.one,
-                    0.002f,
-                    0.32f,
-                    0.22f,
-                    140f,
-                    24f,
+                    0.0018f,
+                    0.14f,
+                    0.04f,
+                    0f,
+                    0f,
                     null,
                     null,
-                    0.10f
+                    0.14f
                 );
             }
 
@@ -705,34 +668,34 @@ namespace Realities.Unity.Visuals
             {
                 mat = CreateAnalogMaterial(
                     GetVortonStoneTexture(),
-                    new Color(0.24f, 0.26f, 0.32f),
+                    new Color(0.76f, 0.80f, 0.88f),
                     new Vector2(1.2f, 1.2f),
-                    0.002f,
-                    0.28f,
-                    0.22f,
-                    140f,
-                    26f,
+                    0.0018f,
+                    0.12f,
+                    0.04f,
+                    0f,
+                    0f,
                     null,
                     null,
-                    0.18f
+                    0.24f
                 );
             }
             else
             {
                 var color = GetUniverseColor(normalized);
-                var baseColor = Color.Lerp(color, new Color(0.09f, 0.10f, 0.14f), 0.56f);
+                var baseColor = Color.Lerp(color, new Color(0.42f, 0.46f, 0.56f), 0.42f);
                 mat = CreateAnalogMaterial(
                     GetVortonStoneTexture(),
                     baseColor,
                     new Vector2(1.4f, 1.4f),
-                    0.002f,
-                    0.28f,
-                    0.22f,
-                    140f,
-                    26f,
+                    0.0018f,
+                    0.12f,
+                    0.04f,
+                    0f,
+                    0f,
                     null,
-                    color * 0.18f,
-                    0.26f
+                    color * 0.34f,
+                    0.32f
                 );
             }
 
@@ -750,40 +713,41 @@ namespace Realities.Unity.Visuals
             }
 
             Color rimColor;
-            float emission;
+            Color? emissionColor;
             switch (highlightState)
             {
                 case 3: // TributeSelected
-                    rimColor = new Color(0.88f, 0.24f, 0.22f);
-                    emission = 1.35f;
+                    rimColor = new Color(0.92f, 0.26f, 0.24f);
+                    emissionColor = rimColor * 1.45f;
                     break;
                 case 4: // FieldSelected
-                    rimColor = new Color(0.32f, 0.88f, 0.96f);
-                    emission = 1.05f;
+                    rimColor = new Color(0.32f, 0.90f, 0.98f);
+                    emissionColor = rimColor * 1.15f;
                     break;
                 case 2: // ValidTarget
-                    rimColor = new Color(0.42f, 0.94f, 0.86f);
-                    emission = 0.88f;
+                    rimColor = new Color(0.42f, 0.96f, 0.88f);
+                    emissionColor = rimColor * 0.98f;
                     break;
                 case 1: // Hover
-                    rimColor = new Color(0.92f, 0.64f, 0.24f);
-                    emission = 0.72f;
+                    rimColor = new Color(0.96f, 0.68f, 0.26f);
+                    emissionColor = rimColor * 0.82f;
                     break;
                 default:
-                    rimColor = string.IsNullOrEmpty(normalized)
-                        ? new Color(0.11f, 0.12f, 0.16f)
-                        : GetUniverseColor(normalized);
-                    emission = string.IsNullOrEmpty(normalized) ? 0f : 0.26f;
+                    if (string.IsNullOrEmpty(normalized))
+                    {
+                        rimColor = new Color(0.34f, 0.40f, 0.52f);
+                        emissionColor = new Color(0.06f, 0.14f, 0.20f);
+                    }
+                    else
+                    {
+                        rimColor = GetUniverseColor(normalized);
+                        emissionColor = rimColor * 0.42f;
+                    }
+
                     break;
             }
 
-            var mat = CreateInkedMaterial(
-                rimColor,
-                0.002f,
-                0.20f,
-                emission > 0f ? (Color?)(rimColor * emission) : null,
-                0.35f
-            );
+            var mat = CreateInkedMaterial(rimColor, 0.002f, 0.10f, emissionColor, 0.35f);
             TileRimCache[key] = mat;
             return mat;
         }

@@ -100,16 +100,16 @@ namespace Realities.Unity.Editor
                 changed = true;
             }
 
-            if (urpAsset.msaaSampleCount != 1)
+            if (urpAsset.msaaSampleCount != 2)
             {
-                urpAsset.msaaSampleCount = 1;
+                urpAsset.msaaSampleCount = 2;
                 EditorUtility.SetDirty(urpAsset);
                 changed = true;
             }
 
-            if (!Mathf.Approximately(urpAsset.renderScale, 0.68f))
+            if (!Mathf.Approximately(urpAsset.renderScale, 1.0f))
             {
-                urpAsset.renderScale = 0.68f;
+                urpAsset.renderScale = 1.0f;
                 EditorUtility.SetDirty(urpAsset);
                 changed = true;
             }
@@ -147,7 +147,7 @@ namespace Realities.Unity.Editor
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
                 Debug.Log(
-                    "Realities: URP 17 configurato per Vorton Analog Horror (HDR, MSAA off, renderScale 0.68, ombre 24m)!"
+                    "Realities: URP 17 configurato per Vorton (HDR, MSAA 2x, renderScale 1.0, ombre 24m)!"
                 );
             }
             else if (logWhenAlreadyConfigured)
