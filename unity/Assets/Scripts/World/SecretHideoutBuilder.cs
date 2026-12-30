@@ -74,7 +74,7 @@ namespace Realities.Unity.World
             if (_ringRenderer != null)
             {
                 _mpb = new MaterialPropertyBlock();
-                var hdr = _baseColor * 1.85f;
+                var hdr = _baseColor * _baseIntensity;
                 hdr.a = _baseColor.a;
                 _mpb.SetColor(BaseColorId, hdr);
                 _ringRenderer.SetPropertyBlock(_mpb);
@@ -93,7 +93,7 @@ namespace Realities.Unity.World
 
             if (_ringRenderer != null && _mpb != null)
             {
-                var hdr = _baseColor * (1.85f * wave);
+                var hdr = _baseColor * (_baseIntensity * wave);
                 hdr.a = _baseColor.a;
                 _mpb.SetColor(BaseColorId, hdr);
                 _ringRenderer.SetPropertyBlock(_mpb);
@@ -180,19 +180,10 @@ namespace Realities.Unity.World
         private const float TableRadius = 1.42f;
         private const float DaisRadius = 4.50f;
 
-        private Light _tableFocusSpot;
-        private ParticleSystem _cosmicDustParticles;
-
 #if REALITIES_HAS_URP
         private VolumeProfile _runtimeVolumeProfile;
-        private Bloom _ppBloom;
-        private ChromaticAberration _ppChromatic;
-        private LensDistortion _ppLens;
-        private FilmGrain _ppGrain;
-        private SplitToning _ppSplit;
 #endif
 
-        public bool IsToasterMode { get; private set; }
         public Vector3 TableCenter { get; private set; }
         public Vector3 SeatedCameraPosition { get; private set; }
         public Vector3 SeatedCameraLookTarget { get; private set; }
@@ -226,69 +217,8 @@ namespace Realities.Unity.World
             StaticBatchingUtility.Combine(staticRoot.gameObject);
         }
 
-        public void SetToasterMode(bool enabled)
-        {
-            IsToasterMode = enabled;
-            if (enabled)
-            {
-                Shader.EnableKeyword("REALITIES_TOASTER_MODE");
-            }
-            else
-            {
-                Shader.DisableKeyword("REALITIES_TOASTER_MODE");
-            }
-
-#if REALITIES_HAS_URP
-            if (_ppBloom != null)
-            {
-                _ppBloom.active = !enabled;
-            }
-
-            if (_ppChromatic != null)
-            {
-                _ppChromatic.active = !enabled;
-            }
-
-            if (_ppLens != null)
-            {
-                _ppLens.active = !enabled;
-            }
-
-            if (_ppGrain != null)
-            {
-                _ppGrain.active = !enabled;
-            }
-
-            if (_ppSplit != null)
-            {
-                _ppSplit.active = !enabled;
-            }
-#endif
-
-            if (_tableFocusSpot != null)
-            {
-                _tableFocusSpot.shadows = enabled ? LightShadows.None : LightShadows.Soft;
-            }
-
-            if (_cosmicDustParticles != null)
-            {
-                if (enabled)
-                {
-                    _cosmicDustParticles.Stop(
-                        true,
-                        ParticleSystemStopBehavior.StopEmittingAndClear
-                    );
-                }
-                else
-                {
-                    _cosmicDustParticles.Play();
-                }
-            }
-        }
-
         private void OnDestroy()
         {
-            Shader.DisableKeyword("REALITIES_TOASTER_MODE");
 #if REALITIES_HAS_URP
             if (_runtimeVolumeProfile != null)
             {
@@ -305,26 +235,48 @@ namespace Realities.Unity.World
 #else
             var existingLights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
 #endif
+            var foundDirectional = false;
             for (var i = 0; i < existingLights.Length; i++)
             {
                 if (existingLights[i].type == LightType.Directional)
                 {
-                    existingLights[i].intensity = 0.05f;
-                    existingLights[i].color = new Color(0.26f, 0.36f, 0.56f);
+                    existingLights[i].intensity = 0.85f;
+                    existingLights[i].color = new Color(0.74f, 0.84f, 0.98f);
+                    existingLights[i].transform.rotation = Quaternion.Euler(58f, -22f, 0f);
+                    existingLights[i].shadows = LightShadows.Soft;
+                    existingLights[i].shadowStrength = 0.62f;
+                    foundDirectional = true;
                 }
             }
 
-            RenderSettings.ambientLight = new Color(0.035f, 0.042f, 0.062f);
+            if (!foundDirectional)
+            {
+                var dirGo = new GameObject("VortonMoonDirectional");
+                dirGo.transform.SetParent(root, false);
+                dirGo.transform.rotation = Quaternion.Euler(58f, -22f, 0f);
+                var dirLight = dirGo.AddComponent<Light>();
+                dirLight.type = LightType.Directional;
+                dirLight.intensity = 0.85f;
+                dirLight.color = new Color(0.74f, 0.84f, 0.98f);
+                dirLight.shadows = LightShadows.Soft;
+                dirLight.shadowStrength = 0.62f;
+            }
+
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.24f, 0.32f, 0.48f);
+            RenderSettings.ambientEquatorColor = new Color(0.16f, 0.20f, 0.30f);
+            RenderSettings.ambientGroundColor = new Color(0.08f, 0.10f, 0.15f);
+            RenderSettings.ambientLight = new Color(0.20f, 0.24f, 0.34f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.014f, 0.018f, 0.032f);
-            RenderSettings.fogDensity = 0.052f;
+            RenderSettings.fogColor = new Color(0.035f, 0.048f, 0.088f);
+            RenderSettings.fogDensity = 0.022f;
 
             var mainCam = Camera.main;
             if (mainCam != null)
             {
                 mainCam.clearFlags = CameraClearFlags.SolidColor;
-                mainCam.backgroundColor = new Color(0.010f, 0.013f, 0.024f);
+                mainCam.backgroundColor = new Color(0.024f, 0.035f, 0.068f);
             }
 
 #if REALITIES_HAS_URP
@@ -335,43 +287,31 @@ namespace Realities.Unity.World
             volume.priority = 1f;
 
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            profile.name = "VortonAnalogRuntimeProfile";
+            profile.name = "VortonRuntimeProfile";
 
             var tonemap = profile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.ACES);
 
-            _ppBloom = profile.Add<Bloom>(true);
-            _ppBloom.threshold.Override(0.72f);
-            _ppBloom.intensity.Override(0.58f);
-            _ppBloom.scatter.Override(0.72f);
+            var bloom = profile.Add<Bloom>(true);
+            bloom.threshold.Override(0.85f);
+            bloom.intensity.Override(0.55f);
+            bloom.scatter.Override(0.68f);
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.46f);
-            vignette.smoothness.Override(0.42f);
-            vignette.color.Override(new Color(0.006f, 0.008f, 0.014f, 1f));
+            vignette.intensity.Override(0.22f);
+            vignette.smoothness.Override(0.45f);
+            vignette.color.Override(new Color(0.012f, 0.016f, 0.032f, 1f));
 
             var colorAdj = profile.Add<ColorAdjustments>(true);
-            colorAdj.postExposure.Override(-0.08f);
-            colorAdj.contrast.Override(24f);
-            colorAdj.saturation.Override(-20f);
-            colorAdj.colorFilter.Override(new Color(0.92f, 0.97f, 1.0f, 1f));
+            colorAdj.postExposure.Override(0.28f);
+            colorAdj.contrast.Override(12f);
+            colorAdj.saturation.Override(14f);
+            colorAdj.colorFilter.Override(Color.white);
 
-            _ppChromatic = profile.Add<ChromaticAberration>(true);
-            _ppChromatic.intensity.Override(0.16f);
-
-            _ppLens = profile.Add<LensDistortion>(true);
-            _ppLens.intensity.Override(-0.07f);
-            _ppLens.scale.Override(1.02f);
-
-            _ppGrain = profile.Add<FilmGrain>(true);
-            _ppGrain.type.Override(FilmGrainLookup.Medium3);
-            _ppGrain.intensity.Override(0.38f);
-            _ppGrain.response.Override(0.70f);
-
-            _ppSplit = profile.Add<SplitToning>(true);
-            _ppSplit.shadows.Override(new Color(0.28f, 0.36f, 0.48f, 1f));
-            _ppSplit.highlights.Override(new Color(0.62f, 0.56f, 0.52f, 1f));
-            _ppSplit.balance.Override(-18f);
+            var grain = profile.Add<FilmGrain>(true);
+            grain.type.Override(FilmGrainLookup.Thin1);
+            grain.intensity.Override(0.08f);
+            grain.response.Override(0.80f);
 
             volume.sharedProfile = profile;
             _runtimeVolumeProfile = profile;
@@ -385,29 +325,29 @@ namespace Realities.Unity.World
 
             var daisMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 stoneTex,
-                new Color(0.54f, 0.56f, 0.62f),
+                new Color(0.86f, 0.88f, 0.94f),
                 new Vector2(3.5f, 3.5f),
                 0f,
-                0.30f,
-                0.24f,
-                140f,
-                26f,
+                0.14f,
+                0.04f,
+                0f,
+                0f,
                 null,
                 null,
-                0.16f
+                0.22f
             );
             var rimBrickMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 brickTex,
-                new Color(0.42f, 0.44f, 0.52f),
+                new Color(0.82f, 0.85f, 0.92f),
                 new Vector2(2f, 1f),
-                0.002f,
-                0.28f,
-                0.22f,
-                140f,
-                24f,
+                0.0018f,
+                0.12f,
+                0.04f,
+                0f,
+                0f,
                 null,
                 null,
-                0.28f
+                0.34f
             );
             var cyanStudMat = BonelliMaterialFactory.GetSharedTranslucentStudMaterial(
                 new Color(0.26f, 0.86f, 0.94f),
@@ -505,68 +445,68 @@ namespace Realities.Unity.World
                 padSurfaceTex,
                 Color.white,
                 Vector2.one,
-                0.002f,
-                0.10f,
-                0.14f,
                 0f,
-                38f,
+                0.04f,
+                0f,
+                0f,
+                0f,
                 padEmissionTex,
-                new Color(1.55f, 1.55f, 1.55f, 1f),
-                0.24f,
-                new Color(0.32f, 0.80f, 0.92f, 1f)
+                new Color(2.2f, 2.2f, 2.2f, 1f),
+                0.28f,
+                new Color(0.36f, 0.84f, 0.96f, 1f)
             );
             var stoneMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 stoneTex,
-                new Color(0.56f, 0.58f, 0.64f),
+                new Color(0.86f, 0.88f, 0.94f),
                 new Vector2(2f, 2f),
-                0.0025f,
-                0.28f,
-                0.22f,
-                140f,
-                26f,
+                0.002f,
+                0.14f,
+                0.04f,
+                0f,
+                0f,
                 null,
                 null,
-                0.18f
+                0.22f
             );
             var brickDarkMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 brickTex,
-                new Color(0.46f, 0.48f, 0.54f),
+                new Color(0.76f, 0.80f, 0.90f),
                 new Vector2(1.5f, 1.5f),
-                0.0025f,
-                0.26f,
-                0.20f,
-                140f,
-                26f,
+                0.002f,
+                0.12f,
+                0.04f,
+                0f,
+                0f,
                 null,
                 null,
-                0.34f
+                0.40f
             );
             var cableMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.06f, 0.06f, 0.08f),
-                0.0015f,
-                0.22f,
+                new Color(0.24f, 0.26f, 0.32f),
+                0.0012f,
+                0.10f,
                 null,
-                0.38f
+                0.42f
             );
             var boneMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 BonelliMaterialFactory.GetAgedParchmentTexture(),
-                new Color(0.82f, 0.76f, 0.64f),
+                new Color(0.95f, 0.90f, 0.80f),
                 Vector2.one,
-                0.002f,
-                0.22f,
-                0.18f,
-                140f,
-                28f,
+                0.0018f,
+                0.10f,
+                0.04f,
+                0f,
+                0f,
                 null,
                 null,
-                0.16f
+                0.20f
             );
             var ironMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.26f, 0.24f, 0.22f),
-                0.0025f,
-                0.24f,
+                new Color(0.62f, 0.56f, 0.48f),
+                0.002f,
+                0.12f,
                 null,
-                0.56f
+                0.62f
             );
 
             var cyanColor = new Color(0.30f, 0.88f, 0.96f);
@@ -921,19 +861,19 @@ namespace Realities.Unity.World
                 false
             );
             var pulseRing = ringGo.AddComponent<ToyPadGlowPulse>();
-            pulseRing.Configure(color, 1.85f, phase);
+            pulseRing.Configure(color, 2.2f, phase);
 
             var lightGo = new GameObject(name + "_PointLight");
             lightGo.transform.SetParent(parent, false);
-            lightGo.transform.position = new Vector3(centerPos.x, centerPos.y + 0.24f, centerPos.z);
+            lightGo.transform.position = new Vector3(centerPos.x, centerPos.y + 0.32f, centerPos.z);
             var lt = lightGo.AddComponent<Light>();
             lt.type = LightType.Point;
             lt.color = color;
-            lt.range = 2.9f;
-            lt.intensity = 2.6f;
+            lt.range = 4.6f;
+            lt.intensity = 4.2f;
             lt.shadows = LightShadows.None;
             var pulseLight = lightGo.AddComponent<ToyPadGlowPulse>();
-            pulseLight.Configure(color, 2.6f, phase);
+            pulseLight.Configure(color, 4.2f, phase);
         }
 
         private void BuildMiniLegoArch(
@@ -1152,24 +1092,24 @@ namespace Realities.Unity.World
         {
             var cloakMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 BonelliMaterialFactory.GetVortonStoneTexture(),
-                new Color(0.05f, 0.055f, 0.08f),
+                new Color(0.28f, 0.32f, 0.44f),
                 new Vector2(2f, 2f),
-                0.006f,
-                0.42f,
-                0.30f,
-                140f,
-                20f,
+                0.004f,
+                0.22f,
+                0.05f,
+                0f,
+                0f,
                 null,
                 null,
-                0.10f,
-                new Color(0.20f, 0.42f, 0.56f, 1f)
+                0.14f,
+                new Color(0.42f, 0.86f, 0.98f, 1f)
             );
             var clawMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.08f, 0.08f, 0.10f),
-                0.003f,
-                0.34f,
+                new Color(0.36f, 0.38f, 0.46f),
+                0.0025f,
+                0.18f,
                 null,
-                0.18f
+                0.24f
             );
             var eyeColor = new Color(0.68f, 0.96f, 1.0f, 1f);
             var eyeMat = BonelliMaterialFactory.GetSharedVfxUnlitMaterial();
@@ -1277,60 +1217,70 @@ namespace Realities.Unity.World
 
         private void BuildVortonCosmicAbyss(Transform parent)
         {
-            // Tight cool overhead focus light so cards remain readable while opponent & void stay steeped in gloom.
+            // Warm-neutral overhead key light so the Toy Pad and cards are crisp and vivid.
             var spotGo = new GameObject("TableFocusSpot");
             spotGo.transform.SetParent(parent, false);
-            spotGo.transform.position = new Vector3(0f, 2.35f, -0.18f);
-            spotGo.transform.rotation = Quaternion.Euler(84f, 0f, 0f);
+            spotGo.transform.position = new Vector3(0f, 2.55f, -0.25f);
+            spotGo.transform.rotation = Quaternion.Euler(82f, 0f, 0f);
             var spot = spotGo.AddComponent<Light>();
             spot.type = LightType.Spot;
-            spot.color = new Color(0.68f, 0.80f, 0.90f);
-            spot.range = 6.5f;
-            spot.spotAngle = 56f;
-            spot.innerSpotAngle = 28f;
-            spot.intensity = 2.2f;
-            spot.shadows = LightShadows.Soft;
-            _tableFocusSpot = spot;
+            spot.color = new Color(0.96f, 0.94f, 0.90f);
+            spot.range = 12f;
+            spot.spotAngle = 84f;
+            spot.innerSpotAngle = 48f;
+            spot.intensity = 9.5f;
+            spot.shadows = LightShadows.None;
+
+            // Cool cosmic rim light behind the opponent to silhouette the cowl and illuminate floating LEGO islands.
+            var rimGo = new GameObject("VortonAbyssRimLight");
+            rimGo.transform.SetParent(parent, false);
+            rimGo.transform.position = new Vector3(0f, 2.6f, 3.2f);
+            var rimLight = rimGo.AddComponent<Light>();
+            rimLight.type = LightType.Point;
+            rimLight.color = new Color(0.40f, 0.64f, 0.98f);
+            rimLight.range = 18f;
+            rimLight.intensity = 5.5f;
+            rimLight.shadows = LightShadows.None;
 
             var rockMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 BonelliMaterialFactory.GetVortonStoneTexture(),
-                new Color(0.32f, 0.34f, 0.42f),
+                new Color(0.78f, 0.82f, 0.92f),
                 new Vector2(2f, 2f),
-                0.004f,
-                0.34f,
-                0.26f,
-                120f,
-                22f,
+                0.003f,
+                0.16f,
+                0.04f,
+                0f,
+                0f,
                 null,
                 null,
-                0.12f
+                0.16f
             );
             var brickMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 BonelliMaterialFactory.GetLegoBrickTexture(),
-                new Color(0.28f, 0.30f, 0.38f),
+                new Color(0.74f, 0.80f, 0.92f),
                 Vector2.one,
-                0.003f,
-                0.30f,
-                0.24f,
-                120f,
-                22f,
+                0.0025f,
+                0.14f,
+                0.04f,
+                0f,
+                0f,
                 null,
                 null,
-                0.24f
+                0.30f
             );
             var crystalMats = new Material[]
             {
                 BonelliMaterialFactory.GetSharedEmissiveMaterial(
                     new Color(0.24f, 0.82f, 0.92f),
-                    1.6f
+                    2.4f
                 ),
                 BonelliMaterialFactory.GetSharedEmissiveMaterial(
                     new Color(0.56f, 0.32f, 0.94f),
-                    1.6f
+                    2.4f
                 ),
                 BonelliMaterialFactory.GetSharedEmissiveMaterial(
                     new Color(0.90f, 0.58f, 0.20f),
-                    1.6f
+                    2.4f
                 ),
             };
 
@@ -1427,7 +1377,7 @@ namespace Realities.Unity.World
                 }
             }
 
-            _cosmicDustParticles = CreateCosmicDustParticles(parent, new Vector3(0f, 1.85f, 1.2f));
+            CreateCosmicDustParticles(parent, new Vector3(0f, 1.85f, 1.2f));
         }
 
         private static ParticleSystem CreateCosmicDustParticles(Transform parent, Vector3 pos)

@@ -105,12 +105,12 @@ namespace Realities.Unity.World
             _camera.nearClipPlane = 0.05f;
             _camera.farClipPlane = 85f;
             _camera.clearFlags = CameraClearFlags.SolidColor;
-            _camera.backgroundColor = new Color(0.010f, 0.013f, 0.024f);
+            _camera.backgroundColor = new Color(0.024f, 0.035f, 0.068f);
 
 #if REALITIES_HAS_URP
             var camData = _camera.GetUniversalAdditionalCameraData();
             camData.renderPostProcessing = true;
-            camData.antialiasing = AntialiasingMode.None;
+            camData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
             camData.stopNaN = true;
 #endif
 

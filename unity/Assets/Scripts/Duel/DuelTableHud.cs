@@ -105,7 +105,6 @@ namespace Realities.Unity.Duel
         private DuelSessionController _session;
         private DuelTable3DController _table;
         private HideoutCameraAndPlayerController _cameraController;
-        private SecretHideoutBuilder _hideout;
 
         private PanelSettings _panelSettings;
 #if UNITY_6000_5_OR_NEWER
@@ -146,7 +145,6 @@ namespace Realities.Unity.Duel
         private Button _phaseMainBtn;
         private Button _phaseBattleBtn;
         private Button _phaseEndBtn;
-        private Button _toasterBtn;
 
         private Label _statusBanner;
         private Label _splashTitle;
@@ -200,8 +198,7 @@ namespace Realities.Unity.Duel
         private VisualElement _crtOverlay;
         private VisualElement _crtHumBar;
         private Texture2D _crtScanlineTex;
-        private bool _showCrt = true;
-        private bool _toasterMode;
+        private bool _showCrt = false;
         private float _crtBarPos = -12f;
 
         // Cached reactive state
@@ -254,14 +251,12 @@ namespace Realities.Unity.Duel
         public void Initialize(
             DuelSessionController session,
             DuelTable3DController table,
-            HideoutCameraAndPlayerController cameraController,
-            SecretHideoutBuilder hideout = null
+            HideoutCameraAndPlayerController cameraController
         )
         {
             _session = session;
             _table = table;
             _cameraController = cameraController;
-            _hideout = hideout;
             EnsurePanelMounted();
         }
 
@@ -483,7 +478,7 @@ namespace Realities.Unity.Duel
                 _crtOverlay.style.display = _showCrt ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
-            if (!_showCrt || _toasterMode || _crtHumBar == null)
+            if (!_showCrt || _crtHumBar == null)
             {
                 return;
             }
@@ -1113,8 +1108,7 @@ namespace Realities.Unity.Duel
                 false,
                 false,
                 true,
-                0,
-                true
+                0
             );
             if (raw != null)
             {
@@ -1866,28 +1860,6 @@ namespace Realities.Unity.Duel
                     }
                 )
             );
-            _toasterBtn = MakeButton(
-                _toasterMode ? "TOASTER ON" : "TOASTER",
-                _toasterMode
-                    ? "bonelli-btn bonelli-btn--small bonelli-btn--gold"
-                    : "bonelli-btn bonelli-btn--small bonelli-btn--slate",
-                delegate
-                {
-                    _toasterMode = !_toasterMode;
-                    if (_hideout != null)
-                    {
-                        _hideout.SetToasterMode(_toasterMode);
-                    }
-
-                    if (_toasterBtn != null)
-                    {
-                        _toasterBtn.text = _toasterMode ? "TOASTER ON" : "TOASTER";
-                        _toasterBtn.EnableInClassList("bonelli-btn--gold", _toasterMode);
-                        _toasterBtn.EnableInClassList("bonelli-btn--slate", !_toasterMode);
-                    }
-                }
-            );
-            utilRow.Add(_toasterBtn);
             utilRow.Add(
                 MakeButton(
                     "REGOLE [H]",
