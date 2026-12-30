@@ -46,10 +46,10 @@ namespace Realities.Unity.Editor
             cameraGo.tag = "MainCamera";
             var cam = cameraGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.05f, 0.05f, 0.08f, 1f);
+            cam.backgroundColor = new Color(0.010f, 0.013f, 0.024f, 1f);
             cameraGo.AddComponent<AudioListener>();
-            cameraGo.transform.position = new Vector3(0f, 1.56f, -1.22f);
-            cameraGo.transform.LookAt(new Vector3(0f, 0.80f, 0.05f));
+            cameraGo.transform.position = new Vector3(0f, 1.56f, -1.72f);
+            cameraGo.transform.LookAt(new Vector3(0f, 0.84f, 0.10f));
 
             var root = new GameObject("RealitiesDuelPrototype");
             root.AddComponent<DuelSessionController>();
@@ -62,7 +62,7 @@ namespace Realities.Unity.Editor
             };
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("Realities: scena Covo Segreto salvata in " + DefaultScenePath);
+            Debug.Log("Realities: scena Vorton Hub salvata in " + DefaultScenePath);
             return DefaultScenePath;
         }
 

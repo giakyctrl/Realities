@@ -107,6 +107,13 @@ namespace Realities.Unity.Duel
         private readonly Dictionary<string, Texture2D> _rawArtCache =
             new Dictionary<string, Texture2D>();
 
+        // CRT analog horror overlay
+        private VisualElement _crtOverlay;
+        private VisualElement _crtHumBar;
+        private Texture2D _crtScanlineTex;
+        private bool _showCrt = true;
+        private float _crtBarPos = -12f;
+
         // Cached reactive state
         private bool _showRules;
         private bool _showLog;
@@ -249,6 +256,12 @@ namespace Realities.Unity.Duel
 
             _rawArtCache.Clear();
 
+            if (_crtScanlineTex != null)
+            {
+                Object.Destroy(_crtScanlineTex);
+                _crtScanlineTex = null;
+            }
+
             if (_panelSettings != null)
             {
                 Object.Destroy(_panelSettings);
@@ -278,6 +291,7 @@ namespace Realities.Unity.Duel
 
             UpdateSplashToast();
             UpdateInputWarning();
+            UpdateCrtOverlay();
 
             var isSeated = _cameraController.IsSeated;
             _seatedLayer.style.display = isSeated ? DisplayStyle.Flex : DisplayStyle.None;
@@ -297,6 +311,28 @@ namespace Realities.Unity.Duel
             {
                 RenderRulesTab(_rulesTab);
             }
+        }
+
+        private void UpdateCrtOverlay()
+        {
+            if (_crtOverlay == null)
+            {
+                return;
+            }
+
+            _crtOverlay.style.display = _showCrt ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!_showCrt || _crtHumBar == null)
+            {
+                return;
+            }
+
+            _crtBarPos += Time.deltaTime * 11.5f;
+            if (_crtBarPos > 112f)
+            {
+                _crtBarPos = -14f;
+            }
+
+            _crtHumBar.style.top = new Length(_crtBarPos, LengthUnit.Percent);
         }
 
         private void UpdateSplashToast()
@@ -621,20 +657,20 @@ namespace Realities.Unity.Duel
             else if (req == 0)
             {
                 _inspectorCostPill.text =
-                    "COSTO 0 · NESSUN SACRIFICIO"
-                    + (def.TributeValue > 1 ? " · ★VALE " + def.TributeValue : "");
+                    "STUD 0 · NESSUN SACRIFICIO"
+                    + (def.TributeValue > 1 ? " · ●VALE " + def.TributeValue : "");
             }
             else if (req == 4)
             {
-                _inspectorCostPill.text = "✦✦✦✦ COSTO 4 (2 ATTIVE + 2 PANCH.)";
+                _inspectorCostPill.text = "●●●● STUD 4 (2 ATTIVE + 2 PANCH.)";
             }
             else
             {
                 _inspectorCostPill.text =
-                    new string('✦', req)
-                    + " COSTO "
+                    new string('●', req)
+                    + " STUD "
                     + req
-                    + (def.TributeValue > 1 ? " · ★VALE " + def.TributeValue : "");
+                    + (def.TributeValue > 1 ? " · ●VALE " + def.TributeValue : "");
             }
 
             if (_session.Catalog.TryGetUniverse(def.UniverseId, out var universe))
@@ -1394,6 +1430,7 @@ namespace Realities.Unity.Duel
             BuildExplorationOverlay(_root);
             BuildRulesModal(_root);
             BuildEndgameOverlay(_root);
+            BuildCrtOverlay(_root);
 
             _lastActionSignature = string.Empty;
             _lastDockSignature = string.Empty;
@@ -1507,7 +1544,7 @@ namespace Realities.Unity.Duel
             var rightStack = MakeContainer("right-plate-stack", false);
             var p2Plate = MakeContainer("duelist-plate duelist-plate--enemy", true);
             var p2Row = MakeContainer("duelist-header-row", true);
-            p2Row.Add(MakeLabel("AVVERSARIO AI", "duelist-name"));
+            p2Row.Add(MakeLabel("OMBRA DI VORTON", "duelist-name"));
             _enemyLpLabel = MakeLabel("4000 LP", "lp-readout");
             p2Row.Add(_enemyLpLabel);
             p2Plate.Add(p2Row);
@@ -1530,6 +1567,16 @@ namespace Realities.Unity.Duel
             rightStack.Add(p2Plate);
 
             var utilRow = MakeContainer("utility-row", false);
+            utilRow.Add(
+                MakeButton(
+                    "CRT",
+                    "bonelli-btn bonelli-btn--small bonelli-btn--slate",
+                    delegate
+                    {
+                        _showCrt = !_showCrt;
+                    }
+                )
+            );
             utilRow.Add(
                 MakeButton(
                     "REGOLE [H]",
@@ -1706,7 +1753,7 @@ namespace Realities.Unity.Duel
 
             var barWrap = MakeContainer("explore-bottom-wrap", false);
             var bar = MakeContainer("explore-bar", true);
-            bar.Add(MakeLabel("COVO SEGRETO", "explore-badge"));
+            bar.Add(MakeLabel("VORTON · ABISSO", "explore-badge"));
             _exploreHint = MakeLabel(
                 "WASD Cammina · Mouse Guarda · [E] Siediti · [Tab] Torna",
                 "explore-hint"
@@ -1928,7 +1975,7 @@ namespace Realities.Unity.Duel
             );
             actions.Add(
                 MakeButton(
-                    "ESPLORA IL COVO",
+                    "ESPLORA VORTON",
                     "bonelli-btn bonelli-btn--slate",
                     delegate
                     {
@@ -1943,6 +1990,54 @@ namespace Realities.Unity.Duel
 
             _endgameBackdrop.Add(card);
             parent.Add(_endgameBackdrop);
+        }
+
+        private void BuildCrtOverlay(VisualElement parent)
+        {
+            if (_crtScanlineTex == null)
+            {
+                _crtScanlineTex = CreateCrtScanlineTexture();
+            }
+
+            _crtOverlay = MakeContainer("crt-overlay", false);
+            _crtOverlay.pickingMode = PickingMode.Ignore;
+            _crtOverlay.style.backgroundImage = new StyleBackground(_crtScanlineTex);
+            _crtOverlay.style.display = _showCrt ? DisplayStyle.Flex : DisplayStyle.None;
+
+            _crtHumBar = MakeContainer("crt-hum-bar", false);
+            _crtHumBar.pickingMode = PickingMode.Ignore;
+            _crtOverlay.Add(_crtHumBar);
+
+            parent.Add(_crtOverlay);
+        }
+
+        private static Texture2D CreateCrtScanlineTexture()
+        {
+            const int width = 16;
+            const int height = 540;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Point;
+
+            var pixels = new Color32[width * height];
+            for (var y = 0; y < height; y++)
+            {
+                var isScanline = (y % 2) == 0;
+                var row = y * width;
+                for (var x = 0; x < width; x++)
+                {
+                    var sub = x % 3;
+                    byte r = sub == 0 ? (byte)28 : (byte)8;
+                    byte g = sub == 1 ? (byte)32 : (byte)10;
+                    byte b = sub == 2 ? (byte)36 : (byte)12;
+                    byte a = isScanline ? (byte)155 : (byte)26;
+                    pixels[row + x] = new Color32(r, g, b, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return tex;
         }
 
         private void ToggleRules()

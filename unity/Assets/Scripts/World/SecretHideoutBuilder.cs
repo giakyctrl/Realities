@@ -1,5 +1,6 @@
 using Realities.Unity.Visuals;
 using UnityEngine;
+using Object = UnityEngine.Object;
 #if REALITIES_HAS_URP
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -24,27 +25,31 @@ namespace Realities.Unity.World
         {
             var t = Time.time;
             transform.localPosition =
-                _baseLocalPos + new Vector3(0f, Mathf.Sin(t * 1.4f) * 0.012f, 0f);
+                _baseLocalPos + new Vector3(0f, Mathf.Sin(t * 1.15f) * 0.014f, 0f);
             transform.localRotation =
                 _baseLocalRot
-                * Quaternion.Euler(Mathf.Sin(t * 0.8f) * 2.0f, Mathf.Sin(t * 0.55f) * 3.8f, 0f);
+                * Quaternion.Euler(Mathf.Sin(t * 0.72f) * 2.2f, Mathf.Sin(t * 0.44f) * 4.2f, 0f);
         }
     }
 
     public sealed class CrystalSpinMotion : MonoBehaviour
     {
         private Vector3 _baseLocalPos;
+        private float _speed = 22f;
+        private float _phase;
 
         private void Awake()
         {
             _baseLocalPos = transform.localPosition;
+            _phase = transform.localPosition.x * 1.7f + transform.localPosition.z * 0.9f;
+            _speed = 14f + Mathf.Abs(Mathf.Sin(_phase)) * 16f;
         }
 
         private void Update()
         {
-            transform.Rotate(0f, Time.deltaTime * 28f, 0f, Space.Self);
+            transform.Rotate(0f, Time.deltaTime * _speed, 0f, Space.Self);
             transform.localPosition =
-                _baseLocalPos + new Vector3(0f, Mathf.Sin(Time.time * 1.8f) * 0.025f, 0f);
+                _baseLocalPos + new Vector3(0f, Mathf.Sin(Time.time * 1.3f + _phase) * 0.08f, 0f);
         }
     }
 
@@ -79,9 +84,116 @@ namespace Realities.Unity.World
         }
     }
 
+    public sealed class ToyPadGlowPulse : MonoBehaviour
+    {
+        private Light _light;
+        private Renderer _ringRenderer;
+        private Color _baseColor;
+        private float _baseIntensity = 2.4f;
+        private float _phase;
+
+        public void Configure(Color baseColor, float baseIntensity, float phase)
+        {
+            _baseColor = baseColor;
+            _baseIntensity = baseIntensity;
+            _phase = phase;
+            _light = GetComponent<Light>();
+            _ringRenderer = GetComponent<Renderer>();
+        }
+
+        private void Update()
+        {
+            var t = Time.time * 1.35f + _phase;
+            var wave =
+                0.88f + Mathf.Sin(t) * 0.12f + (Mathf.PerlinNoise(_phase, t * 2.1f) - 0.5f) * 0.08f;
+            if (_light != null)
+            {
+                _light.intensity = _baseIntensity * wave;
+            }
+
+            if (_ringRenderer != null && _ringRenderer.material != null)
+            {
+                if (_ringRenderer.material.HasProperty("_BaseColor"))
+                {
+                    var hdr = _baseColor * (1.85f * wave);
+                    hdr.a = _baseColor.a;
+                    _ringRenderer.material.SetColor("_BaseColor", hdr);
+                }
+            }
+        }
+    }
+
+    public sealed class FloatingVortonIslandMotion : MonoBehaviour
+    {
+        private Vector3 _baseLocalPos;
+        private float _phase;
+        private float _amp = 0.18f;
+        private float _speed = 0.42f;
+        private float _yawDrift = 1.6f;
+
+        private void Awake()
+        {
+            _baseLocalPos = transform.localPosition;
+            _phase = _baseLocalPos.x * 0.43f + _baseLocalPos.z * 0.37f;
+            _amp = 0.10f + Mathf.Abs(Mathf.Sin(_phase)) * 0.22f;
+            _speed = 0.26f + Mathf.Abs(Mathf.Cos(_phase)) * 0.22f;
+            _yawDrift = Mathf.Sin(_phase) * 2.4f;
+        }
+
+        private void Update()
+        {
+            var t = Time.time * _speed + _phase;
+            transform.localPosition =
+                _baseLocalPos
+                + new Vector3(
+                    Mathf.Cos(t * 0.6f) * _amp * 0.22f,
+                    Mathf.Sin(t) * _amp,
+                    Mathf.Sin(t * 0.5f) * _amp * 0.18f
+                );
+            transform.Rotate(0f, Time.deltaTime * _yawDrift, 0f, Space.Self);
+        }
+    }
+
+    public sealed class EerieEyeFlicker : MonoBehaviour
+    {
+        private Renderer _renderer;
+        private Color _baseColor;
+        private float _phase;
+
+        public void Configure(Color baseColor, float phase)
+        {
+            _baseColor = baseColor;
+            _phase = phase;
+            _renderer = GetComponent<Renderer>();
+        }
+
+        private void Update()
+        {
+            if (_renderer == null || _renderer.material == null)
+            {
+                return;
+            }
+
+            var t = Time.time;
+            var flicker = 0.78f + Mathf.Sin(t * 1.9f + _phase) * 0.16f;
+            var blinkWindow = Mathf.Repeat(t + _phase * 0.3f, 6.5f);
+            if (blinkWindow > 6.22f && blinkWindow < 6.36f)
+            {
+                flicker = 0.08f;
+            }
+
+            if (_renderer.material.HasProperty("_BaseColor"))
+            {
+                _renderer.material.SetColor("_BaseColor", _baseColor * flicker);
+            }
+        }
+    }
+
     public sealed class SecretHideoutBuilder : MonoBehaviour
     {
         public const float TableSurfaceY = 0.78f;
+        private const float TableRadius = 1.42f;
+        private const float DaisRadius = 4.50f;
 
 #if REALITIES_HAS_URP
         private VolumeProfile _runtimeVolumeProfile;
@@ -102,19 +214,18 @@ namespace Realities.Unity.World
             }
 
             TableCenter = new Vector3(0f, TableSurfaceY, 0f);
-            SeatedCameraPosition = new Vector3(0f, 1.78f, -1.42f);
-            SeatedCameraLookTarget = new Vector3(0f, 0.80f, 0.02f);
-            StandingSpawnPosition = new Vector3(0f, 0f, -2.25f);
+            SeatedCameraPosition = new Vector3(0f, 1.56f, -1.72f);
+            SeatedCameraLookTarget = new Vector3(0f, 0.84f, 0.10f);
+            StandingSpawnPosition = new Vector3(0f, 0f, -2.55f);
 
             var root = new GameObject("HideoutRoomRoot").transform;
             root.SetParent(transform, false);
 
             ConfigureAtmosphere(root);
-            BuildRoomShell(root);
-            BuildDuelTable(root);
+            BuildVortonHubDais(root);
+            BuildCircularToyPadTable(root);
             BuildOpponentSilhouette(root);
-            BuildPendantLamp(root);
-            BuildRoomProps(root);
+            BuildVortonCosmicAbyss(root);
         }
 
         private void OnDestroy()
@@ -139,22 +250,22 @@ namespace Realities.Unity.World
             {
                 if (existingLights[i].type == LightType.Directional)
                 {
-                    existingLights[i].intensity = 0.08f;
-                    existingLights[i].color = new Color(0.42f, 0.50f, 0.72f);
+                    existingLights[i].intensity = 0.05f;
+                    existingLights[i].color = new Color(0.26f, 0.36f, 0.56f);
                 }
             }
 
-            RenderSettings.ambientLight = new Color(0.14f, 0.15f, 0.22f);
+            RenderSettings.ambientLight = new Color(0.035f, 0.042f, 0.062f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.04f, 0.045f, 0.075f);
+            RenderSettings.fogColor = new Color(0.014f, 0.018f, 0.032f);
             RenderSettings.fogDensity = 0.052f;
 
             var mainCam = Camera.main;
             if (mainCam != null)
             {
                 mainCam.clearFlags = CameraClearFlags.SolidColor;
-                mainCam.backgroundColor = new Color(0.03f, 0.035f, 0.06f);
+                mainCam.backgroundColor = new Color(0.010f, 0.013f, 0.024f);
             }
 
 #if REALITIES_HAS_URP
@@ -165,777 +276,832 @@ namespace Realities.Unity.World
             volume.priority = 1f;
 
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            profile.name = "HideoutRuntimeProfile";
+            profile.name = "VortonAnalogRuntimeProfile";
 
             var tonemap = profile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.ACES);
 
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.92f);
-            bloom.intensity.Override(0.42f);
-            bloom.scatter.Override(0.68f);
+            bloom.threshold.Override(0.72f);
+            bloom.intensity.Override(0.58f);
+            bloom.scatter.Override(0.72f);
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.32f);
-            vignette.smoothness.Override(0.44f);
-            vignette.color.Override(new Color(0.03f, 0.03f, 0.06f, 1f));
+            vignette.intensity.Override(0.46f);
+            vignette.smoothness.Override(0.42f);
+            vignette.color.Override(new Color(0.006f, 0.008f, 0.014f, 1f));
 
             var colorAdj = profile.Add<ColorAdjustments>(true);
-            colorAdj.postExposure.Override(0.18f);
-            colorAdj.contrast.Override(16f);
-            colorAdj.saturation.Override(10f);
+            colorAdj.postExposure.Override(-0.08f);
+            colorAdj.contrast.Override(24f);
+            colorAdj.saturation.Override(-20f);
+            colorAdj.colorFilter.Override(new Color(0.92f, 0.97f, 1.0f, 1f));
 
-            var whiteBal = profile.Add<WhiteBalance>(true);
-            whiteBal.temperature.Override(7f);
+            var chromatic = profile.Add<ChromaticAberration>(true);
+            chromatic.intensity.Override(0.16f);
+
+            var lens = profile.Add<LensDistortion>(true);
+            lens.intensity.Override(-0.07f);
+            lens.scale.Override(1.02f);
 
             var grain = profile.Add<FilmGrain>(true);
-            grain.type.Override(FilmGrainLookup.Thin1);
-            grain.intensity.Override(0.13f);
+            grain.type.Override(FilmGrainLookup.Medium3);
+            grain.intensity.Override(0.38f);
+            grain.response.Override(0.70f);
+
+            var split = profile.Add<SplitToning>(true);
+            split.shadows.Override(new Color(0.28f, 0.36f, 0.48f, 1f));
+            split.highlights.Override(new Color(0.62f, 0.56f, 0.52f, 1f));
+            split.balance.Override(-18f);
 
             volume.sharedProfile = profile;
             _runtimeVolumeProfile = profile;
 #endif
         }
 
-        private void BuildRoomShell(Transform parent)
+        private void BuildVortonHubDais(Transform parent)
         {
-            var woodTex = BonelliMaterialFactory.GetWoodTexture();
-            var plasterTex = BonelliMaterialFactory.GetPlasterTexture();
-            var feltTex = BonelliMaterialFactory.GetFeltTexture();
+            var stoneTex = BonelliMaterialFactory.GetVortonStoneTexture();
+            var brickTex = BonelliMaterialFactory.GetLegoBrickTexture();
 
-            var floorMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                woodTex,
-                new Color(0.86f, 0.76f, 0.68f),
-                new Vector2(4.0f, 4.0f),
+            var daisMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                stoneTex,
+                new Color(0.54f, 0.56f, 0.62f),
+                new Vector2(3.5f, 3.5f),
                 0f,
-                0.16f,
-                null,
-                0.38f
-            );
-            var wallMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                plasterTex,
-                new Color(0.92f, 0.86f, 0.80f),
-                new Vector2(3.0f, 1.8f),
-                0f,
-                0.18f,
-                null,
-                0.15f
-            );
-            var wainscotMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                woodTex,
-                new Color(0.58f, 0.48f, 0.40f),
-                new Vector2(4f, 1f),
-                0f,
-                0.18f,
-                null,
-                0.32f
-            );
-            var trimMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                woodTex,
-                new Color(0.42f, 0.32f, 0.25f),
-                new Vector2(2f, 0.5f),
-                0.002f,
-                0.14f,
-                null,
-                0.36f
-            );
-            var ceilingMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                plasterTex,
-                new Color(0.44f, 0.40f, 0.38f),
-                new Vector2(3f, 3f),
-                0f,
+                0.30f,
                 0.24f,
+                140f,
+                26f,
                 null,
-                0.12f
-            );
-            var rugMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                feltTex,
-                new Color(0.82f, 0.26f, 0.22f),
-                new Vector2(1.0f, 1.0f),
-                0.002f,
-                0.10f,
-                null,
-                0.10f
-            );
-            var brassMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.88f, 0.68f, 0.24f),
-                0.002f,
-                0.08f,
-                null,
-                0.80f
-            );
-
-            // 8m x 8m x 3.6m enclosed secret hideout shell.
-            CreateBox(
-                "Floor",
-                parent,
-                new Vector3(0f, -0.05f, 0f),
-                new Vector3(8.2f, 0.1f, 8.2f),
-                floorMat,
-                true
-            );
-            CreateBox(
-                "Ceiling",
-                parent,
-                new Vector3(0f, 3.65f, 0f),
-                new Vector3(8.2f, 0.1f, 8.2f),
-                ceilingMat,
-                false
-            );
-
-            CreateBox(
-                "WallNorth",
-                parent,
-                new Vector3(0f, 1.8f, 4.05f),
-                new Vector3(8.2f, 3.6f, 0.1f),
-                wallMat,
-                true
-            );
-            CreateBox(
-                "WallSouth",
-                parent,
-                new Vector3(0f, 1.8f, -4.05f),
-                new Vector3(8.2f, 3.6f, 0.1f),
-                wallMat,
-                true
-            );
-            CreateBox(
-                "WallEast",
-                parent,
-                new Vector3(4.05f, 1.8f, 0f),
-                new Vector3(0.1f, 3.6f, 8.2f),
-                wallMat,
-                true
-            );
-            CreateBox(
-                "WallWest",
-                parent,
-                new Vector3(-4.05f, 1.8f, 0f),
-                new Vector3(0.1f, 3.6f, 8.2f),
-                wallMat,
-                true
-            );
-
-            // Woven vintage rug centered beneath the duel table with gilded border trim.
-            CreateMeshObject(
-                "HideoutRug",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(4.0f, 0.014f, 3.35f, 0.06f),
-                new Vector3(0f, 0.007f, 0f),
-                Quaternion.identity,
-                rugMat,
-                false
-            );
-            CreateMeshObject(
-                "HideoutRugBorder",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(4.18f, 0.010f, 3.52f, 0.08f),
-                new Vector3(0f, 0.004f, 0f),
-                Quaternion.identity,
-                brassMat,
-                false
-            );
-
-            // Wainscoting panels, baseboards, chair rails, and crown molding.
-            CreateBox(
-                "WainscotNorth",
-                parent,
-                new Vector3(0f, 0.55f, 3.97f),
-                new Vector3(7.9f, 1.1f, 0.06f),
-                wainscotMat,
-                false
-            );
-            CreateBox(
-                "WainscotSouth",
-                parent,
-                new Vector3(0f, 0.55f, -3.97f),
-                new Vector3(7.9f, 1.1f, 0.06f),
-                wainscotMat,
-                false
-            );
-            CreateBox(
-                "WainscotEast",
-                parent,
-                new Vector3(3.97f, 0.55f, 0f),
-                new Vector3(0.06f, 1.1f, 7.9f),
-                wainscotMat,
-                false
-            );
-            CreateBox(
-                "WainscotWest",
-                parent,
-                new Vector3(-3.97f, 0.55f, 0f),
-                new Vector3(0.06f, 1.1f, 7.9f),
-                wainscotMat,
-                false
-            );
-
-            // Dark wooden baseboards & upper crown molding.
-            CreateBox(
-                "BaseboardNorth",
-                parent,
-                new Vector3(0f, 0.08f, 3.94f),
-                new Vector3(7.96f, 0.16f, 0.08f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "BaseboardSouth",
-                parent,
-                new Vector3(0f, 0.08f, -3.94f),
-                new Vector3(7.96f, 0.16f, 0.08f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "BaseboardEast",
-                parent,
-                new Vector3(3.94f, 0.08f, 0f),
-                new Vector3(0.08f, 0.16f, 7.96f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "BaseboardWest",
-                parent,
-                new Vector3(-3.94f, 0.08f, 0f),
-                new Vector3(0.08f, 0.16f, 7.96f),
-                trimMat,
-                false
-            );
-
-            CreateBox(
-                "CrownNorth",
-                parent,
-                new Vector3(0f, 3.52f, 3.94f),
-                new Vector3(7.96f, 0.16f, 0.14f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "CrownSouth",
-                parent,
-                new Vector3(0f, 3.52f, -3.94f),
-                new Vector3(7.96f, 0.16f, 0.14f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "CrownEast",
-                parent,
-                new Vector3(3.94f, 3.52f, 0f),
-                new Vector3(0.14f, 0.16f, 7.96f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "CrownWest",
-                parent,
-                new Vector3(-3.94f, 3.52f, 0f),
-                new Vector3(0.14f, 0.16f, 7.96f),
-                trimMat,
-                false
-            );
-
-            CreateBox(
-                "ChairRailNorth",
-                parent,
-                new Vector3(0f, 1.12f, 3.94f),
-                new Vector3(7.9f, 0.06f, 0.09f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "ChairRailSouth",
-                parent,
-                new Vector3(0f, 1.12f, -3.94f),
-                new Vector3(7.9f, 0.06f, 0.09f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "ChairRailEast",
-                parent,
-                new Vector3(3.94f, 1.12f, 0f),
-                new Vector3(0.09f, 0.06f, 7.9f),
-                trimMat,
-                false
-            );
-            CreateBox(
-                "ChairRailWest",
-                parent,
-                new Vector3(-3.94f, 1.12f, 0f),
-                new Vector3(0.09f, 0.06f, 7.9f),
-                trimMat,
-                false
-            );
-
-            // Recessed wainscoting decorative moldings along East & West walls.
-            for (var p = -2.7f; p <= 2.71f; p += 1.35f)
-            {
-                CreateMeshObject(
-                    "WainscotTrimN_" + p,
-                    parent,
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.95f, 0.62f, 0.03f, 0.01f),
-                    new Vector3(p, 0.60f, 3.93f),
-                    Quaternion.identity,
-                    trimMat,
-                    false
-                );
-                CreateMeshObject(
-                    "WainscotTrimS_" + p,
-                    parent,
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.95f, 0.62f, 0.03f, 0.01f),
-                    new Vector3(p, 0.60f, -3.93f),
-                    Quaternion.identity,
-                    trimMat,
-                    false
-                );
-            }
-
-            // Corner & mid-wall vertical wooden pilasters for architectural depth.
-            float[] px = { -3.92f, -3.92f, 3.92f, 3.92f, -2.0f, 2.0f, -2.0f, 2.0f };
-            float[] pz = { -3.92f, 3.92f, -3.92f, 3.92f, 3.92f, 3.92f, -3.92f, -3.92f };
-            for (var i = 0; i < px.Length; i++)
-            {
-                CreateMeshObject(
-                    "Pilaster_" + i,
-                    parent,
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.22f, 3.55f, 0.16f, 0.02f),
-                    new Vector3(px[i], 1.78f, pz[i]),
-                    Quaternion.identity,
-                    trimMat,
-                    false
-                );
-            }
-
-            // Ceiling rafters + cross-beams.
-            for (var z = -2.4f; z <= 2.41f; z += 2.4f)
-            {
-                CreateMeshObject(
-                    "Rafter_" + z,
-                    parent,
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(8.0f, 0.24f, 0.26f, 0.03f),
-                    new Vector3(0f, 3.45f, z),
-                    Quaternion.identity,
-                    trimMat,
-                    false
-                );
-            }
-
-            CreateMeshObject(
-                "CrossBeamL",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.22f, 0.20f, 8.0f, 0.025f),
-                new Vector3(-2.0f, 3.47f, 0f),
-                Quaternion.identity,
-                trimMat,
-                false
-            );
-            CreateMeshObject(
-                "CrossBeamR",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.22f, 0.20f, 8.0f, 0.025f),
-                new Vector3(2.0f, 3.47f, 0f),
-                Quaternion.identity,
-                trimMat,
-                false
-            );
-        }
-
-        private void BuildDuelTable(Transform parent)
-        {
-            var woodTex = BonelliMaterialFactory.GetWoodTexture();
-            var feltTex = BonelliMaterialFactory.GetFeltTexture();
-
-            var woodMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                woodTex,
-                new Color(1.0f, 0.88f, 0.78f),
-                new Vector2(2f, 1.5f),
-                0.004f,
-                0.15f,
-                null,
-                0.52f
-            );
-            var darkWoodMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                woodTex,
-                new Color(0.64f, 0.52f, 0.44f),
-                new Vector2(1.5f, 1.5f),
-                0.003f,
-                0.18f,
-                null,
-                0.44f
-            );
-            var playmatMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                feltTex,
-                Color.white,
-                new Vector2(1f, 1f),
-                0.002f,
-                0.08f,
-                null,
-                0.12f
-            );
-            var brassMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.90f, 0.70f, 0.26f),
-                0.003f,
-                0.08f,
-                new Color(0.14f, 0.09f, 0.02f),
-                0.85f
-            );
-            var cushionMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                feltTex,
-                new Color(0.86f, 0.28f, 0.24f),
-                new Vector2(1f, 1f),
-                0.003f,
-                0.14f,
                 null,
                 0.16f
             );
+            var rimBrickMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                brickTex,
+                new Color(0.42f, 0.44f, 0.52f),
+                new Vector2(2f, 1f),
+                0.002f,
+                0.28f,
+                0.22f,
+                140f,
+                24f,
+                null,
+                null,
+                0.28f
+            );
+            var cyanStudMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+                new Color(0.26f, 0.86f, 0.94f),
+                1.4f
+            );
 
-            // Beveled walnut tabletop cleanly resting top face at Y = TableSurfaceY (0.78m).
+            // Walkable dark circular stone dais suspended in Vorton cosmic abyss (NO walls/ceiling/portal).
+            var daisMesh = ProceduralMeshBuilder.GetCylinderDiscMesh(DaisRadius, 0.42f, 48);
+            CreateMeshObject(
+                "VortonHubDais",
+                parent,
+                daisMesh,
+                new Vector3(0f, -0.21f, 0f),
+                Quaternion.identity,
+                daisMat,
+                true
+            );
+
+            // Lower tapering underside rock core
+            CreateMeshObject(
+                "VortonDaisUnderRock",
+                parent,
+                ProceduralMeshBuilder.GetJaggedRockMesh(DaisRadius * 0.92f, 3.2f, 77),
+                new Vector3(0f, -0.40f, 0f),
+                Quaternion.identity,
+                daisMat,
+                false
+            );
+
+            // Outer broken ring trim
+            CreateMeshObject(
+                "VortonDaisRim",
+                parent,
+                ProceduralMeshBuilder.GetAnnularRingMesh(
+                    DaisRadius - 0.34f,
+                    DaisRadius + 0.08f,
+                    0.14f,
+                    48
+                ),
+                new Vector3(0f, 0.02f, 0f),
+                Quaternion.identity,
+                rimBrickMat,
+                false
+            );
+
+            // Modular perimeter brick masonry markers along the open dais edge
+            var brick4x2 = ProceduralMeshBuilder.GetLegoBrickMesh(4, 2, 2.5f, 0.085f);
+            var studMesh = ProceduralMeshBuilder.GetLegoStudMesh(0.032f, 0.018f, 10);
+            for (var i = 0; i < 16; i++)
+            {
+                if (i == 0 || i == 4 || i == 11)
+                {
+                    continue;
+                }
+
+                var ang = (i / 16f) * Mathf.PI * 2f;
+                var px = Mathf.Cos(ang) * (DaisRadius - 0.22f);
+                var pz = Mathf.Sin(ang) * (DaisRadius - 0.22f);
+                var rot = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg + 90f, 0f);
+                CreateMeshObject(
+                    "DaisEdgeBrick_" + i,
+                    parent,
+                    brick4x2,
+                    new Vector3(px, 0.08f, pz),
+                    rot,
+                    rimBrickMat,
+                    false
+                );
+
+                if (i % 3 == 0)
+                {
+                    CreateMeshObject(
+                        "DaisEdgeStud_" + i,
+                        parent,
+                        studMesh,
+                        new Vector3(px * 0.96f, 0.11f, pz * 0.96f),
+                        Quaternion.identity,
+                        cyanStudMat,
+                        false
+                    );
+                }
+            }
+        }
+
+        private void BuildCircularToyPadTable(Transform parent)
+        {
+            var stoneTex = BonelliMaterialFactory.GetVortonStoneTexture();
+            var brickTex = BonelliMaterialFactory.GetLegoBrickTexture();
+            var padSurfaceTex = BonelliMaterialFactory.GetToyPadSurfaceTexture();
+            var padEmissionTex = BonelliMaterialFactory.GetToyPadEmissionTexture();
+
+            var tableTopMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                padSurfaceTex,
+                Color.white,
+                Vector2.one,
+                0.002f,
+                0.10f,
+                0.14f,
+                0f,
+                38f,
+                padEmissionTex,
+                new Color(1.55f, 1.55f, 1.55f, 1f),
+                0.24f,
+                new Color(0.32f, 0.80f, 0.92f, 1f)
+            );
+            var stoneMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                stoneTex,
+                new Color(0.56f, 0.58f, 0.64f),
+                new Vector2(2f, 2f),
+                0.0025f,
+                0.28f,
+                0.22f,
+                140f,
+                26f,
+                null,
+                null,
+                0.18f
+            );
+            var brickDarkMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                brickTex,
+                new Color(0.46f, 0.48f, 0.54f),
+                new Vector2(1.5f, 1.5f),
+                0.0025f,
+                0.26f,
+                0.20f,
+                140f,
+                26f,
+                null,
+                null,
+                0.34f
+            );
+            var cableMat = BonelliMaterialFactory.CreateInkedMaterial(
+                new Color(0.06f, 0.06f, 0.08f),
+                0.0015f,
+                0.22f,
+                null,
+                0.38f
+            );
+            var boneMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetAgedParchmentTexture(),
+                new Color(0.82f, 0.76f, 0.64f),
+                Vector2.one,
+                0.002f,
+                0.22f,
+                0.18f,
+                140f,
+                28f,
+                null,
+                null,
+                0.16f
+            );
+            var ironMat = BonelliMaterialFactory.CreateInkedMaterial(
+                new Color(0.26f, 0.24f, 0.22f),
+                0.0025f,
+                0.24f,
+                null,
+                0.56f
+            );
+
+            var cyanColor = new Color(0.30f, 0.88f, 0.96f);
+            var violetColor = new Color(0.64f, 0.36f, 0.98f);
+            var amberColor = new Color(0.96f, 0.64f, 0.22f);
+
+            var cyanStudMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(cyanColor, 2.2f);
+            var violetStudMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+                violetColor,
+                2.2f
+            );
+            var amberStudMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+                amberColor,
+                2.2f
+            );
+
+            // Massive circular LEGO Dimensions Toy Pad tabletop resting top face at Y = TableSurfaceY (0.78m).
             var tabletop = CreateMeshObject(
                 "TableTop",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(2.56f, 0.08f, 1.84f, 0.048f),
-                new Vector3(0f, TableSurfaceY - 0.04f, 0f),
+                ProceduralMeshBuilder.GetCylinderDiscMesh(TableRadius, 0.11f, 64),
+                new Vector3(0f, TableSurfaceY - 0.055f, 0f),
                 Quaternion.identity,
-                woodMat,
-                false
+                tableTopMat,
+                true
             );
-            var tableCol = tabletop.AddComponent<BoxCollider>();
-            tableCol.size = new Vector3(2.56f, 0.08f, 1.84f);
+            tabletop.name = "CircularToyPadTableTop";
 
-            // Carved wooden apron rail beneath the tabletop.
+            // Stepped heavy circular stone & brick pedestal descending to Y = 0
             CreateMeshObject(
-                "TableApron",
+                "ToyPadBevelCollar",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(2.28f, 0.12f, 1.56f, 0.025f),
-                new Vector3(0f, TableSurfaceY - 0.135f, 0f),
+                ProceduralMeshBuilder.GetAnnularRingMesh(
+                    TableRadius - 0.06f,
+                    TableRadius + 0.05f,
+                    0.09f,
+                    56
+                ),
+                new Vector3(0f, TableSurfaceY - 0.062f, 0f),
                 Quaternion.identity,
-                darkWoodMat,
-                false
-            );
-
-            // Inlaid ornate woven baize playmat + gilded border trim + brass corner medallions.
-            CreateMeshObject(
-                "TablePlaymatTrim",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(2.24f, 0.009f, 1.58f, 0.04f),
-                new Vector3(0f, TableSurfaceY + 0.002f, 0f),
-                Quaternion.identity,
-                brassMat,
+                brickDarkMat,
                 false
             );
             CreateMeshObject(
-                "TablePlaymat",
+                "TablePedestalUpper",
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(2.18f, 0.011f, 1.52f, 0.035f),
-                new Vector3(0f, TableSurfaceY + 0.005f, 0f),
+                ProceduralMeshBuilder.GetCylinderDiscMesh(1.06f, 0.24f, 36),
+                new Vector3(0f, 0.56f, 0f),
                 Quaternion.identity,
-                playmatMat,
+                stoneMat,
+                false
+            );
+            CreateMeshObject(
+                "TablePedestalCore",
+                parent,
+                ProceduralMeshBuilder.GetCylinderDiscMesh(0.76f, 0.44f, 28),
+                new Vector3(0f, 0.26f, 0f),
+                Quaternion.identity,
+                stoneMat,
+                true
+            );
+            CreateMeshObject(
+                "TablePedestalBase",
+                parent,
+                ProceduralMeshBuilder.GetCylinderDiscMesh(1.18f, 0.10f, 36),
+                new Vector3(0f, 0.05f, 0f),
+                Quaternion.identity,
+                brickDarkMat,
                 false
             );
 
-            float[] mx = { -1.09f, 1.09f };
-            float[] mz = { -0.76f, 0.76f };
-            for (var i = 0; i < mx.Length; i++)
+            // Vertical masonry ribs around pedestal
+            for (var r = 0; r < 8; r++)
             {
-                for (var j = 0; j < mz.Length; j++)
-                {
-                    CreateMeshObject(
-                        "PlaymatCorner_" + i + "_" + j,
-                        parent,
-                        ProceduralMeshBuilder.GetCrystalMesh(0.030f, 0.014f),
-                        new Vector3(mx[i], TableSurfaceY + 0.012f, mz[j]),
-                        Quaternion.identity,
-                        brassMat,
-                        false
-                    );
-                }
+                var ang = (r / 8f) * Mathf.PI * 2f;
+                var rx = Mathf.Cos(ang) * 0.84f;
+                var rz = Mathf.Sin(ang) * 0.84f;
+                CreateMeshObject(
+                    "PedestalRib_" + r,
+                    parent,
+                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.14f, 0.54f, 0.22f, 0.015f),
+                    new Vector3(rx, 0.32f, rz),
+                    Quaternion.Euler(0f, -ang * Mathf.Rad2Deg + 90f, 0f),
+                    brickDarkMat,
+                    false
+                );
             }
 
-            // Carved card-tray rails along left and right edges of playmat.
-            CreateMeshObject(
-                "TableRailL",
+            // 3 Embedded Circular Glowing Toy Pad Landing Zones (flush glowing rings + pulsing point lights)
+            BuildToyPadGlowZone(
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.04f, 0.026f, 1.58f, 0.01f),
-                new Vector3(-1.17f, TableSurfaceY + 0.012f, 0f),
-                Quaternion.identity,
-                darkWoodMat,
-                false
+                "LeftCyanPad",
+                new Vector3(-0.78f, TableSurfaceY, 0f),
+                0.37f,
+                0.415f,
+                cyanColor,
+                0f
             );
-            CreateMeshObject(
-                "TableRailR",
+            BuildToyPadGlowZone(
                 parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.04f, 0.026f, 1.58f, 0.01f),
-                new Vector3(1.17f, TableSurfaceY + 0.012f, 0f),
-                Quaternion.identity,
-                darkWoodMat,
-                false
+                "CenterVioletPad",
+                new Vector3(0f, TableSurfaceY, 0f),
+                0.41f,
+                0.455f,
+                violetColor,
+                2.1f
+            );
+            BuildToyPadGlowZone(
+                parent,
+                "RightAmberPad",
+                new Vector3(0.78f, TableSurfaceY, 0f),
+                0.37f,
+                0.415f,
+                amberColor,
+                4.2f
             );
 
-            // 4 ornate lathe-turned wooden baluster legs.
-            var legMesh = ProceduralMeshBuilder.GetTableLegMesh();
-            float[] lx = { -1.04f, 1.04f };
-            float[] lz = { -0.70f, 0.70f };
-            for (var ix = 0; ix < lx.Length; ix++)
+            // Circular perimeter LEGO brick masonry directly on the table surface (NO portal arch in background!)
+            var brick2x4 = ProceduralMeshBuilder.GetLegoBrickMesh(4, 2, 2.0f, 0.044f);
+            var brick2x2 = ProceduralMeshBuilder.GetLegoBrickMesh(2, 2, 2.0f, 0.044f);
+            var brick1x2 = ProceduralMeshBuilder.GetLegoBrickMesh(2, 1, 3.0f, 0.044f);
+            var studSmall = ProceduralMeshBuilder.GetLegoStudMesh(0.015f, 0.010f, 10);
+
+            // Leave center-front (player side ~-90°) open and center-back (opponent view ~+90°) low/open
+            float[] brickAngles =
             {
-                for (var iz = 0; iz < lz.Length; iz++)
-                {
-                    var leg = CreateMeshObject(
-                        "TableLeg_" + ix + "_" + iz,
-                        parent,
-                        legMesh,
-                        new Vector3(lx[ix], 0f, lz[iz]),
-                        Quaternion.identity,
-                        darkWoodMat,
-                        false
-                    );
-                    var col = leg.AddComponent<BoxCollider>();
-                    col.center = new Vector3(0f, 0.36f, 0f);
-                    col.size = new Vector3(0.14f, 0.72f, 0.14f);
-                }
+                -152f,
+                -135f,
+                -120f,
+                -35f,
+                -20f,
+                18f,
+                34f,
+                50f,
+                130f,
+                146f,
+                162f,
+                -172f,
+                8f,
+                174f,
+            };
+            for (var i = 0; i < brickAngles.Length; i++)
+            {
+                var rad = brickAngles[i] * Mathf.Deg2Rad;
+                var bx = Mathf.Cos(rad) * 1.35f;
+                var bz = Mathf.Sin(rad) * 1.35f;
+                var rot = Quaternion.Euler(0f, -brickAngles[i] + 90f, 0f);
+                var mesh = i % 3 == 0 ? brick2x4 : (i % 3 == 1 ? brick2x2 : brick1x2);
+                var hOff = i % 3 == 2 ? 0.026f : 0.018f;
+                CreateMeshObject(
+                    "PerimeterBrick_" + i,
+                    parent,
+                    mesh,
+                    new Vector3(bx, TableSurfaceY + hOff, bz),
+                    rot,
+                    i % 2 == 0 ? brickDarkMat : stoneMat,
+                    false
+                );
+
+                // Glowing translucent LEGO studs dotted along perimeter bricks
+                var studMat =
+                    i % 3 == 0 ? cyanStudMat : (i % 3 == 1 ? amberStudMat : violetStudMat);
+                CreateMeshObject(
+                    "PerimeterGlowStud_" + i,
+                    parent,
+                    studSmall,
+                    new Vector3(bx * 0.98f, TableSurfaceY + hOff + 0.024f, bz * 0.98f),
+                    Quaternion.identity,
+                    studMat,
+                    false
+                );
             }
 
-            // Sculpted cushioned player and opponent chairs.
-            BuildChair(
+            // Small low-profile angular LEGO brick mini-arches (~0.14m-0.19m tall) directly on table perimeter
+            BuildMiniLegoArch(
                 parent,
-                "PlayerChair",
-                new Vector3(0f, 0f, -1.32f),
-                0f,
-                darkWoodMat,
-                cushionMat,
-                brassMat
+                "MiniArch_Left",
+                158f,
+                1.34f,
+                0.16f,
+                brickDarkMat,
+                cyanStudMat
             );
-            BuildChair(
+            BuildMiniLegoArch(
                 parent,
-                "OppChair",
-                new Vector3(0f, 0f, 1.32f),
-                180f,
-                darkWoodMat,
-                cushionMat,
-                brassMat
+                "MiniArch_Right",
+                22f,
+                1.34f,
+                0.16f,
+                brickDarkMat,
+                amberStudMat
+            );
+            BuildMiniLegoArch(
+                parent,
+                "MiniArch_RearLeft",
+                132f,
+                1.33f,
+                0.19f,
+                stoneMat,
+                violetStudMat
+            );
+            BuildMiniLegoArch(
+                parent,
+                "MiniArch_RearRight",
+                48f,
+                1.33f,
+                0.19f,
+                stoneMat,
+                cyanStudMat
             );
 
-            // Inscryption-inspired lathe-domed brass turn bell on right side of table.
+            // Exposed dark wiring / cables snaking along the outer table rim
+            for (var c = 0; c < 10; c++)
+            {
+                var a0 = (c * 36f - 170f) * Mathf.Deg2Rad;
+                var a1 = a0 + 0.42f;
+                var p0 = new Vector3(
+                    Mathf.Cos(a0) * 1.29f,
+                    TableSurfaceY + 0.008f,
+                    Mathf.Sin(a0) * 1.29f
+                );
+                var p1 = new Vector3(
+                    Mathf.Cos(a1) * 1.27f,
+                    TableSurfaceY + 0.008f,
+                    Mathf.Sin(a1) * 1.27f
+                );
+                var mid = (p0 + p1) * 0.5f;
+                var delta = p1 - p0;
+                CreateMeshObject(
+                    "RimCable_" + c,
+                    parent,
+                    ProceduralMeshBuilder.GetBeveledBoxMesh(
+                        0.011f,
+                        0.011f,
+                        delta.magnitude,
+                        0.003f
+                    ),
+                    mid,
+                    Quaternion.LookRotation(delta.normalized, Vector3.up),
+                    cableMat,
+                    false
+                );
+            }
+
+            // 5 Raised Triangular Keystone reliefs (Scale, Locate, Shift, Chroma, Elemental)
+            var keystoneMesh = ProceduralMeshBuilder.GetKeystoneTriangleMesh(0.068f, 0.018f);
+            Vector3[] ksPositions =
+            {
+                new Vector3(-0.46f, TableSurfaceY + 0.008f, 0.72f),
+                new Vector3(0.0f, TableSurfaceY + 0.008f, 0.92f),
+                new Vector3(0.46f, TableSurfaceY + 0.008f, 0.72f),
+                new Vector3(-0.56f, TableSurfaceY + 0.008f, -0.78f),
+                new Vector3(0.56f, TableSurfaceY + 0.008f, -0.78f),
+            };
+            Material[] ksMats =
+            {
+                cyanStudMat,
+                violetStudMat,
+                violetStudMat,
+                cyanStudMat,
+                amberStudMat,
+            };
+            for (var k = 0; k < ksPositions.Length; k++)
+            {
+                CreateMeshObject(
+                    "KeystoneRelief_" + k,
+                    parent,
+                    keystoneMesh,
+                    ksPositions[k],
+                    Quaternion.Euler(0f, k * 24f, 0f),
+                    ksMats[k],
+                    false
+                );
+            }
+
+            // Scattered loose LEGO bricks, stud tokens, Inscryption teeth, and bone counters (outside card slots)
+            BuildScatteredGamePieces(
+                parent,
+                brickDarkMat,
+                boneMat,
+                cyanStudMat,
+                violetStudMat,
+                amberStudMat
+            );
+
+            // Tarnished iron-and-bone ritual Turn Bell on right margin of Toy Pad
             var bellRoot = new GameObject("TurnBell");
             bellRoot.transform.SetParent(parent, false);
-            bellRoot.transform.position = new Vector3(1.13f, TableSurfaceY + 0.012f, -0.06f);
+            bellRoot.transform.position = new Vector3(1.18f, TableSurfaceY + 0.010f, -0.06f);
             bellRoot.AddComponent<TableBellInteractable>();
 
             CreateMeshObject(
                 "BellBase",
                 bellRoot.transform,
-                ProceduralMeshBuilder.GetChamferedTileMesh(0.16f, 0.16f, 0.018f, 0.03f),
-                new Vector3(0f, 0.009f, 0f),
+                ProceduralMeshBuilder.GetLegoBrickMesh(4, 4, 1.0f, 0.038f),
+                new Vector3(0f, 0.008f, 0f),
                 Quaternion.identity,
-                BonelliMaterialFactory.CreateInkedMaterial(
-                    BonelliMaterialFactory.InkBlack,
-                    0.002f,
-                    0.08f,
-                    null,
-                    0.60f
-                ),
+                stoneMat,
                 false
             );
             CreateMeshObject(
                 "BellDome",
                 bellRoot.transform,
                 ProceduralMeshBuilder.GetBrassBellMesh(),
-                new Vector3(0f, 0.014f, 0f),
+                new Vector3(0f, 0.016f, 0f),
                 Quaternion.identity,
-                brassMat,
+                ironMat,
+                false
+            );
+            CreateMeshObject(
+                "BellStudCap",
+                bellRoot.transform,
+                ProceduralMeshBuilder.GetLegoStudMesh(0.019f, 0.012f, 12),
+                new Vector3(0f, 0.116f, 0f),
+                Quaternion.identity,
+                amberStudMat,
                 false
             );
 
             var hitCol = bellRoot.AddComponent<BoxCollider>();
-            hitCol.center = new Vector3(0f, 0.055f, 0f);
+            hitCol.center = new Vector3(0f, 0.058f, 0f);
             hitCol.size = new Vector3(0.18f, 0.14f, 0.18f);
             BellObject = bellRoot;
+        }
 
-            // Gilded brass hourglass on left edge of table.
-            var hourglass = new GameObject("TableHourglass").transform;
-            hourglass.SetParent(parent, false);
-            hourglass.position = new Vector3(-1.13f, TableSurfaceY + 0.012f, 0.06f);
-            var glassMat = BonelliMaterialFactory.CreateTranslucentBeamMaterial(
-                new Color(0.84f, 0.94f, 1.0f, 0.36f)
-            );
-            var sandMat = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(0.96f, 0.78f, 0.32f),
-                1.25f
-            );
-            CreateMeshObject(
-                "HourglassBase",
-                hourglass,
-                ProceduralMeshBuilder.GetChamferedTileMesh(0.088f, 0.088f, 0.014f, 0.02f),
-                new Vector3(0f, 0.007f, 0f),
+        private void BuildToyPadGlowZone(
+            Transform parent,
+            string name,
+            Vector3 centerPos,
+            float innerR,
+            float outerR,
+            Color color,
+            float phase
+        )
+        {
+            var ringMat = BonelliMaterialFactory.CreateEmissiveMaterial(color, 1.85f);
+            var ringGo = CreateMeshObject(
+                name + "_GlowRing",
+                parent,
+                ProceduralMeshBuilder.GetAnnularRingMesh(innerR, outerR, 0.005f, 48),
+                new Vector3(centerPos.x, centerPos.y + 0.002f, centerPos.z),
                 Quaternion.identity,
-                brassMat,
+                ringMat,
+                false
+            );
+            var pulseRing = ringGo.AddComponent<ToyPadGlowPulse>();
+            pulseRing.Configure(color, 1.85f, phase);
+
+            var lightGo = new GameObject(name + "_PointLight");
+            lightGo.transform.SetParent(parent, false);
+            lightGo.transform.position = new Vector3(centerPos.x, centerPos.y + 0.24f, centerPos.z);
+            var lt = lightGo.AddComponent<Light>();
+            lt.type = LightType.Point;
+            lt.color = color;
+            lt.range = 2.9f;
+            lt.intensity = 2.6f;
+            lt.shadows = LightShadows.None;
+            var pulseLight = lightGo.AddComponent<ToyPadGlowPulse>();
+            pulseLight.Configure(color, 2.6f, phase);
+        }
+
+        private void BuildMiniLegoArch(
+            Transform parent,
+            string name,
+            float angleDeg,
+            float radius,
+            float height,
+            Material brickMat,
+            Material studMat
+        )
+        {
+            var rad = angleDeg * Mathf.Deg2Rad;
+            var root = new GameObject(name).transform;
+            root.SetParent(parent, false);
+            root.localPosition = new Vector3(
+                Mathf.Cos(rad) * radius,
+                TableSurfaceY,
+                Mathf.Sin(rad) * radius
+            );
+            root.localRotation = Quaternion.Euler(0f, -angleDeg + 90f, 0f);
+
+            var pillar = ProceduralMeshBuilder.GetLegoBrickMesh(2, 2, 3.0f, 0.036f);
+            var span = ProceduralMeshBuilder.GetLegoBrickMesh(6, 2, 1.5f, 0.036f);
+            var stud = ProceduralMeshBuilder.GetLegoStudMesh(0.014f, 0.010f, 10);
+
+            CreateMeshObject(
+                "PillarL",
+                root,
+                pillar,
+                new Vector3(-0.088f, height * 0.22f, 0f),
+                Quaternion.identity,
+                brickMat,
                 false
             );
             CreateMeshObject(
-                "HourglassCap",
-                hourglass,
-                ProceduralMeshBuilder.GetChamferedTileMesh(0.088f, 0.088f, 0.014f, 0.02f),
-                new Vector3(0f, 0.165f, 0f),
+                "PillarR",
+                root,
+                pillar,
+                new Vector3(0.088f, height * 0.22f, 0f),
                 Quaternion.identity,
-                brassMat,
+                brickMat,
                 false
             );
             CreateMeshObject(
-                "HourglassGlass",
-                hourglass,
-                ProceduralMeshBuilder.GetCrystalMesh(0.032f, 0.145f),
-                new Vector3(0f, 0.086f, 0f),
+                "PillarLTop",
+                root,
+                pillar,
+                new Vector3(-0.088f, height * 0.56f, 0f),
                 Quaternion.identity,
-                glassMat,
+                brickMat,
                 false
             );
             CreateMeshObject(
-                "HourglassSand",
-                hourglass,
-                ProceduralMeshBuilder.GetCrystalMesh(0.021f, 0.052f),
-                new Vector3(0f, 0.042f, 0f),
+                "PillarRTop",
+                root,
+                pillar,
+                new Vector3(0.088f, height * 0.56f, 0f),
                 Quaternion.identity,
-                sandMat,
+                brickMat,
                 false
             );
-            for (var s = 0; s < 3; s++)
+            CreateMeshObject(
+                "ArchBridge",
+                root,
+                span,
+                new Vector3(0f, height * 0.84f, 0f),
+                Quaternion.identity,
+                brickMat,
+                false
+            );
+            CreateMeshObject(
+                "ArchStudL",
+                root,
+                stud,
+                new Vector3(-0.07f, height * 0.96f, 0f),
+                Quaternion.identity,
+                studMat,
+                false
+            );
+            CreateMeshObject(
+                "ArchStudC",
+                root,
+                stud,
+                new Vector3(0f, height * 0.96f, 0f),
+                Quaternion.identity,
+                studMat,
+                false
+            );
+            CreateMeshObject(
+                "ArchStudR",
+                root,
+                stud,
+                new Vector3(0.07f, height * 0.96f, 0f),
+                Quaternion.identity,
+                studMat,
+                false
+            );
+        }
+
+        private void BuildScatteredGamePieces(
+            Transform parent,
+            Material brickMat,
+            Material boneMat,
+            Material cyanStudMat,
+            Material violetStudMat,
+            Material amberStudMat
+        )
+        {
+            var looseBrick = ProceduralMeshBuilder.GetLegoBrickMesh(2, 1, 2.0f, 0.036f);
+            var studMesh = ProceduralMeshBuilder.GetLegoStudMesh(0.015f, 0.009f, 10);
+            var toothMesh = ProceduralMeshBuilder.GetToothMesh(1.05f);
+            var boneMesh = ProceduralMeshBuilder.GetBoneCounterMesh(1.0f);
+
+            // Loose LEGO brick pieces outside card zones
+            Vector3[] brickPos =
             {
-                var ang = s * Mathf.PI * 2f / 3f;
+                new Vector3(-1.12f, TableSurfaceY + 0.014f, -0.34f),
+                new Vector3(-1.06f, TableSurfaceY + 0.014f, 0.24f),
+                new Vector3(1.10f, TableSurfaceY + 0.014f, 0.36f),
+                new Vector3(-0.82f, TableSurfaceY + 0.014f, -0.92f),
+                new Vector3(0.84f, TableSurfaceY + 0.014f, -0.92f),
+            };
+            for (var i = 0; i < brickPos.Length; i++)
+            {
                 CreateMeshObject(
-                    "HourglassStrut_" + s,
-                    hourglass,
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.009f, 0.16f, 0.009f, 0.002f),
-                    new Vector3(Mathf.Cos(ang) * 0.034f, 0.086f, Mathf.Sin(ang) * 0.034f),
+                    "LooseBrick_" + i,
+                    parent,
+                    looseBrick,
+                    brickPos[i],
+                    Quaternion.Euler(0f, 22f + i * 47f, 0f),
+                    brickMat,
+                    false
+                );
+            }
+
+            // Scattered translucent stud tokens
+            Vector3[] studPos =
+            {
+                new Vector3(-1.18f, TableSurfaceY + 0.006f, -0.10f),
+                new Vector3(-1.12f, TableSurfaceY + 0.006f, -0.16f),
+                new Vector3(-1.14f, TableSurfaceY + 0.006f, 0.08f),
+                new Vector3(1.06f, TableSurfaceY + 0.006f, -0.26f),
+                new Vector3(1.12f, TableSurfaceY + 0.006f, -0.32f),
+                new Vector3(-0.34f, TableSurfaceY + 0.006f, 1.06f),
+                new Vector3(0.30f, TableSurfaceY + 0.006f, 1.08f),
+                new Vector3(1.04f, TableSurfaceY + 0.006f, 0.56f),
+                new Vector3(-0.98f, TableSurfaceY + 0.006f, 0.64f),
+            };
+            Material[] studMats = { cyanStudMat, amberStudMat, violetStudMat };
+            for (var i = 0; i < studPos.Length; i++)
+            {
+                CreateMeshObject(
+                    "StudToken_" + i,
+                    parent,
+                    studMesh,
+                    studPos[i],
                     Quaternion.identity,
-                    brassMat,
+                    studMats[i % studMats.Length],
+                    false
+                );
+            }
+
+            // Inscryption-style tooth counters clustered near the player flanks
+            Vector3[] teethPos =
+            {
+                new Vector3(-1.04f, TableSurfaceY + 0.005f, -0.52f),
+                new Vector3(-1.08f, TableSurfaceY + 0.005f, -0.46f),
+                new Vector3(-0.99f, TableSurfaceY + 0.005f, -0.42f),
+                new Vector3(1.12f, TableSurfaceY + 0.005f, 0.16f),
+                new Vector3(1.08f, TableSurfaceY + 0.005f, 0.22f),
+            };
+            for (var i = 0; i < teethPos.Length; i++)
+            {
+                CreateMeshObject(
+                    "ToothCounter_" + i,
+                    parent,
+                    toothMesh,
+                    teethPos[i],
+                    Quaternion.Euler(78f, i * 63f, 18f),
+                    boneMat,
+                    false
+                );
+            }
+
+            // Small notched bone counters
+            Vector3[] bonePos =
+            {
+                new Vector3(-1.12f, TableSurfaceY + 0.007f, -0.62f),
+                new Vector3(1.06f, TableSurfaceY + 0.007f, 0.08f),
+                new Vector3(-0.18f, TableSurfaceY + 0.007f, 1.06f),
+                new Vector3(0.18f, TableSurfaceY + 0.007f, 1.04f),
+            };
+            for (var i = 0; i < bonePos.Length; i++)
+            {
+                CreateMeshObject(
+                    "BoneCounter_" + i,
+                    parent,
+                    boneMesh,
+                    bonePos[i],
+                    Quaternion.Euler(0f, 15f + i * 52f, 0f),
+                    boneMat,
                     false
                 );
             }
         }
 
-        private static void BuildChair(
-            Transform parent,
-            string name,
-            Vector3 pos,
-            float yaw,
-            Material woodMat,
-            Material cushionMat,
-            Material brassMat
-        )
-        {
-            var chair = new GameObject(name).transform;
-            chair.SetParent(parent, false);
-            chair.position = pos;
-            chair.rotation = Quaternion.Euler(0f, yaw, 0f);
-
-            var legMesh = ProceduralMeshBuilder.GetTableLegMesh();
-            float[] cx = { -0.22f, 0.22f };
-            float[] cz = { -0.20f, 0.20f };
-            for (var i = 0; i < cx.Length; i++)
-            {
-                for (var j = 0; j < cz.Length; j++)
-                {
-                    var leg = CreateMeshObject(
-                        "Leg_" + i + "_" + j,
-                        chair,
-                        legMesh,
-                        new Vector3(cx[i], 0f, cz[j]),
-                        Quaternion.identity,
-                        woodMat,
-                        false
-                    );
-                    leg.transform.localScale = new Vector3(0.55f, 0.60f, 0.55f);
-                }
-            }
-
-            var seat = CreateMeshObject(
-                "SeatFrame",
-                chair,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.56f, 0.055f, 0.50f, 0.025f),
-                new Vector3(0f, 0.43f, 0f),
-                Quaternion.identity,
-                woodMat,
-                false
-            );
-            var seatCol = seat.AddComponent<BoxCollider>();
-            seatCol.size = new Vector3(0.56f, 0.06f, 0.50f);
-
-            CreateMeshObject(
-                "SeatCushion",
-                chair,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.48f, 0.045f, 0.42f, 0.03f),
-                new Vector3(0f, 0.47f, 0f),
-                Quaternion.identity,
-                cushionMat,
-                false
-            );
-
-            CreateMeshObject(
-                "BackFrame",
-                chair,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.54f, 0.64f, 0.055f, 0.03f),
-                new Vector3(0f, 0.78f, -0.23f),
-                Quaternion.identity,
-                woodMat,
-                false
-            );
-            CreateMeshObject(
-                "BackCushion",
-                chair,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.42f, 0.48f, 0.045f, 0.03f),
-                new Vector3(0f, 0.79f, -0.205f),
-                Quaternion.identity,
-                cushionMat,
-                false
-            );
-            CreateMeshObject(
-                "BackFinialL",
-                chair,
-                ProceduralMeshBuilder.GetCrystalMesh(0.026f, 0.075f),
-                new Vector3(-0.23f, 1.13f, -0.23f),
-                Quaternion.identity,
-                brassMat,
-                false
-            );
-            CreateMeshObject(
-                "BackFinialR",
-                chair,
-                ProceduralMeshBuilder.GetCrystalMesh(0.026f, 0.075f),
-                new Vector3(0.23f, 1.13f, -0.23f),
-                Quaternion.identity,
-                brassMat,
-                false
-            );
-        }
-
         private void BuildOpponentSilhouette(Transform parent)
         {
-            var cloakMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                BonelliMaterialFactory.GetFeltTexture(),
-                new Color(0.20f, 0.21f, 0.28f),
+            var cloakMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetVortonStoneTexture(),
+                new Color(0.05f, 0.055f, 0.08f),
                 new Vector2(2f, 2f),
-                0.008f,
-                0.28f,
+                0.006f,
+                0.42f,
+                0.30f,
+                140f,
+                20f,
                 null,
-                0.15f
-            );
-            var trimMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.76f, 0.58f, 0.22f),
-                0.004f,
-                0.12f,
                 null,
-                0.78f
+                0.10f,
+                new Color(0.20f, 0.42f, 0.56f, 1f)
             );
-            var eyeMat = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(1.0f, 0.74f, 0.28f),
-                2.8f
+            var clawMat = BonelliMaterialFactory.CreateInkedMaterial(
+                new Color(0.08f, 0.08f, 0.10f),
+                0.003f,
+                0.34f,
+                null,
+                0.18f
             );
+            var eyeColor = new Color(0.68f, 0.96f, 1.0f, 1f);
+            var eyeMatL = BonelliMaterialFactory.CreateEmissiveMaterial(eyeColor, 2.2f);
+            var eyeMatR = BonelliMaterialFactory.CreateEmissiveMaterial(eyeColor, 2.2f);
 
             var oppRoot = new GameObject("OpponentSilhouette");
             oppRoot.transform.SetParent(parent, false);
-            oppRoot.transform.position = new Vector3(0f, 0.62f, 1.32f);
+            oppRoot.transform.position = new Vector3(0f, 0.56f, 1.56f);
 
             var cloak = CreateMeshObject(
                 "OpponentCloak",
@@ -946,24 +1112,55 @@ namespace Realities.Unity.World
                 cloakMat,
                 false
             );
-            cloak.transform.localScale = new Vector3(1.12f, 1.08f, 0.85f);
+            cloak.transform.localScale = new Vector3(1.24f, 1.18f, 0.94f);
 
-            CreateMeshObject(
-                "CloakClasp",
+            // Menacing hunched shoulders & dark clawed hands hovering near the shadowed far rim
+            var leftHand = CreateMeshObject(
+                "OpponentHandL",
                 oppRoot.transform,
-                ProceduralMeshBuilder.GetCrystalMesh(0.032f, 0.068f),
-                new Vector3(0f, 0.56f, -0.15f),
-                Quaternion.identity,
-                trimMat,
+                ProceduralMeshBuilder.GetBeveledBoxMesh(0.11f, 0.036f, 0.14f, 0.01f),
+                new Vector3(-0.34f, 0.25f, -0.34f),
+                Quaternion.Euler(14f, 16f, -8f),
+                clawMat,
                 false
             );
+            var rightHand = CreateMeshObject(
+                "OpponentHandR",
+                oppRoot.transform,
+                ProceduralMeshBuilder.GetBeveledBoxMesh(0.11f, 0.036f, 0.14f, 0.01f),
+                new Vector3(0.34f, 0.25f, -0.34f),
+                Quaternion.Euler(14f, -16f, 8f),
+                clawMat,
+                false
+            );
+            for (var f = -1; f <= 1; f++)
+            {
+                CreateMeshObject(
+                    "ClawL_" + f,
+                    leftHand.transform,
+                    ProceduralMeshBuilder.GetToothMesh(1.3f),
+                    new Vector3(f * 0.032f, -0.008f, -0.075f),
+                    Quaternion.Euler(-76f, 0f, 0f),
+                    clawMat,
+                    false
+                );
+                CreateMeshObject(
+                    "ClawR_" + f,
+                    rightHand.transform,
+                    ProceduralMeshBuilder.GetToothMesh(1.3f),
+                    new Vector3(f * 0.032f, -0.008f, -0.075f),
+                    Quaternion.Euler(-76f, 0f, 0f),
+                    clawMat,
+                    false
+                );
+            }
 
             var headPivot = new GameObject("OpponentHead");
             headPivot.transform.SetParent(oppRoot.transform, false);
-            headPivot.transform.localPosition = new Vector3(0f, 0.72f, -0.02f);
+            headPivot.transform.localPosition = new Vector3(0f, 0.78f, -0.05f);
             headPivot.AddComponent<OpponentIdleMotion>();
 
-            CreateMeshObject(
+            var cowl = CreateMeshObject(
                 "OpponentCowl",
                 headPivot.transform,
                 ProceduralMeshBuilder.GetCowlHeadMesh(),
@@ -972,699 +1169,197 @@ namespace Realities.Unity.World
                 cloakMat,
                 false
             );
+            cowl.transform.localScale = new Vector3(1.16f, 1.18f, 1.24f);
 
             var leftEye = CreateMeshObject(
                 "LeftEye",
                 headPivot.transform,
-                ProceduralMeshBuilder.GetCrystalMesh(0.016f, 0.022f),
-                new Vector3(-0.055f, 0.02f, -0.145f),
+                ProceduralMeshBuilder.GetCrystalMesh(0.011f, 0.034f),
+                new Vector3(-0.056f, 0.015f, -0.178f),
                 Quaternion.Euler(0f, 0f, 90f),
-                eyeMat,
+                eyeMatL,
                 false
             );
-            leftEye.transform.localScale = new Vector3(0.9f, 1.2f, 0.5f);
+            leftEye.transform.localScale = new Vector3(0.55f, 1.15f, 0.45f);
+            leftEye.AddComponent<EerieEyeFlicker>().Configure(eyeColor * 2.2f, 0.0f);
 
             var rightEye = CreateMeshObject(
                 "RightEye",
                 headPivot.transform,
-                ProceduralMeshBuilder.GetCrystalMesh(0.016f, 0.022f),
-                new Vector3(0.055f, 0.02f, -0.145f),
+                ProceduralMeshBuilder.GetCrystalMesh(0.011f, 0.034f),
+                new Vector3(0.056f, 0.015f, -0.178f),
                 Quaternion.Euler(0f, 0f, 90f),
-                eyeMat,
+                eyeMatR,
                 false
             );
-            rightEye.transform.localScale = new Vector3(0.9f, 1.2f, 0.5f);
+            rightEye.transform.localScale = new Vector3(0.55f, 1.15f, 0.45f);
+            rightEye.AddComponent<EerieEyeFlicker>().Configure(eyeColor * 2.2f, 0.0f);
 
             OpponentHeadTransform = headPivot.transform;
         }
 
-        private void BuildPendantLamp(Transform parent)
+        private void BuildVortonCosmicAbyss(Transform parent)
         {
-            var cordMat = BonelliMaterialFactory.CreateInkedMaterial(
-                BonelliMaterialFactory.InkBlack,
-                0f,
-                0f
-            );
-            var shadeMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.12f, 0.24f, 0.19f),
-                0.005f,
-                0.15f,
-                null,
-                0.55f
-            );
-            var brassMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.86f, 0.66f, 0.22f),
-                0.003f,
-                0.1f,
-                null,
-                0.85f
-            );
-            var bulbMat = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(1.0f, 0.85f, 0.56f),
-                3.0f
-            );
-
-            CreateBox(
-                "LampCord",
-                parent,
-                new Vector3(0f, 2.98f, 0f),
-                new Vector3(0.02f, 1.32f, 0.02f),
-                cordMat,
-                false
-            );
-
-            var shade = CreateMeshObject(
-                "LampShade",
-                parent,
-                ProceduralMeshBuilder.GetLampshadeMesh(),
-                new Vector3(0f, 2.18f, 0f),
-                Quaternion.identity,
-                shadeMat,
-                false
-            );
-            shade.transform.localScale = Vector3.one * 1.15f;
-
-            CreateMeshObject(
-                "LampSocket",
-                parent,
-                ProceduralMeshBuilder.GetChamferedTileMesh(0.09f, 0.09f, 0.08f, 0.02f),
-                new Vector3(0f, 2.46f, 0f),
-                Quaternion.identity,
-                brassMat,
-                false
-            );
-
-            var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            bulb.name = "LampBulb";
-            bulb.transform.SetParent(parent, false);
-            bulb.transform.position = new Vector3(0f, 2.19f, 0f);
-            bulb.transform.localScale = new Vector3(0.10f, 0.11f, 0.10f);
-            bulb.GetComponent<Renderer>().material = bulbMat;
-            Object.Destroy(bulb.GetComponent<Collider>());
-
-            // Dramatic Inscryption-style overhead SpotLight focused squarely on the duel table.
-            var spotGo = new GameObject("TableLampSpot");
+            // Tight cool overhead focus light so cards remain readable while opponent & void stay steeped in gloom.
+            var spotGo = new GameObject("TableFocusSpot");
             spotGo.transform.SetParent(parent, false);
-            spotGo.transform.position = new Vector3(0f, 2.15f, 0f);
-            spotGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            spotGo.transform.position = new Vector3(0f, 2.35f, -0.18f);
+            spotGo.transform.rotation = Quaternion.Euler(84f, 0f, 0f);
             var spot = spotGo.AddComponent<Light>();
             spot.type = LightType.Spot;
-            spot.color = new Color(1.0f, 0.84f, 0.56f);
-            spot.range = 10.0f;
-            spot.spotAngle = 74f;
-            spot.innerSpotAngle = 42f;
-            spot.intensity = 9.5f;
+            spot.color = new Color(0.68f, 0.80f, 0.90f);
+            spot.range = 6.5f;
+            spot.spotAngle = 56f;
+            spot.innerSpotAngle = 28f;
+            spot.intensity = 2.2f;
             spot.shadows = LightShadows.Soft;
 
-            // Softer warm ambient fill so room corners retain readable Bonelli detail.
-            var fillGo = new GameObject("TablePendantFill");
-            fillGo.transform.SetParent(parent, false);
-            fillGo.transform.position = new Vector3(0f, 2.02f, 0f);
-            var pointLight = fillGo.AddComponent<Light>();
-            pointLight.type = LightType.Point;
-            pointLight.color = new Color(1.0f, 0.78f, 0.50f);
-            pointLight.range = 11.5f;
-            pointLight.intensity = 2.4f;
-            pointLight.shadows = LightShadows.None;
-
-            CreateAmbientDustParticles(parent, new Vector3(0f, 1.55f, 0f));
-        }
-
-        private void BuildRoomProps(Transform parent)
-        {
-            var woodTex = BonelliMaterialFactory.GetWoodTexture();
-            var woodMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                woodTex,
-                new Color(0.84f, 0.74f, 0.64f),
-                new Vector2(1.5f, 1.5f),
+            var rockMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetVortonStoneTexture(),
+                new Color(0.32f, 0.34f, 0.42f),
+                new Vector2(2f, 2f),
                 0.004f,
-                0.16f,
+                0.34f,
+                0.26f,
+                120f,
+                22f,
                 null,
-                0.42f
-            );
-            var darkWoodMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                woodTex,
-                new Color(0.54f, 0.44f, 0.36f),
-                new Vector2(1.5f, 1.5f),
-                0.004f,
-                0.20f,
                 null,
-                0.38f
+                0.12f
             );
-            var brassMat = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.88f, 0.68f, 0.24f),
+            var brickMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetLegoBrickTexture(),
+                new Color(0.28f, 0.30f, 0.38f),
+                Vector2.one,
                 0.003f,
-                0.10f,
+                0.30f,
+                0.24f,
+                120f,
+                22f,
                 null,
-                0.85f
-            );
-            var corkMat = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                BonelliMaterialFactory.GetPlasterTexture(),
-                new Color(1.36f, 1.00f, 0.62f),
-                new Vector2(2f, 1.2f),
-                0.003f,
-                0.12f,
                 null,
-                0.10f
+                0.24f
             );
-            var yarnMat = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(0.84f, 0.16f, 0.14f),
-                1.2f
-            );
-
-            // Tall beveled bookshelf with horizontal shelves & brass bookends (back-left).
-            var shelfFrame = CreateMeshObject(
-                "BookshelfFrame",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(1.66f, 2.38f, 0.46f, 0.03f),
-                new Vector3(-2.75f, 1.19f, 3.68f),
-                Quaternion.identity,
-                darkWoodMat,
-                false
-            );
-            var shelfCol = shelfFrame.AddComponent<BoxCollider>();
-            shelfCol.size = new Vector3(1.66f, 2.38f, 0.46f);
-
-            for (var s = 0; s < 4; s++)
+            var crystalMats = new Material[]
             {
-                CreateMeshObject(
-                    "ShelfPlank_" + s,
-                    parent,
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(1.74f, 0.055f, 0.50f, 0.015f),
-                    new Vector3(-2.75f, 0.52f + s * 0.62f, 3.60f),
-                    Quaternion.identity,
-                    woodMat,
-                    false
-                );
-            }
-
-            Color[] bookColors =
-            {
-                new Color(0.82f, 0.24f, 0.20f),
-                new Color(0.20f, 0.44f, 0.80f),
-                new Color(0.88f, 0.68f, 0.20f),
-                new Color(0.22f, 0.54f, 0.36f),
-                new Color(0.54f, 0.28f, 0.66f),
+                BonelliMaterialFactory.CreateEmissiveMaterial(new Color(0.24f, 0.82f, 0.92f), 1.6f),
+                BonelliMaterialFactory.CreateEmissiveMaterial(new Color(0.56f, 0.32f, 0.94f), 1.6f),
+                BonelliMaterialFactory.CreateEmissiveMaterial(new Color(0.90f, 0.58f, 0.20f), 1.6f),
             };
-            for (var row = 0; row < 3; row++)
+
+            // 12 distant crumbling floating rock platforms made of LEGO bricks encircling Vorton abyss
+            var islandBrick = ProceduralMeshBuilder.GetLegoBrickMesh(4, 2, 2.5f, 0.14f);
+            var islandDebris = ProceduralMeshBuilder.GetLegoBrickMesh(2, 2, 2.0f, 0.10f);
+            var studMesh = ProceduralMeshBuilder.GetLegoStudMesh(0.06f, 0.035f, 10);
+
+            for (var i = 0; i < 12; i++)
             {
-                for (var b = 0; b < 6; b++)
-                {
-                    var h = 0.30f + ((row * 3 + b) % 3) * 0.045f;
-                    var bookMat = BonelliMaterialFactory.CreateInkedMaterial(
-                        bookColors[(row * 2 + b) % bookColors.Length],
-                        0.002f,
-                        0.12f,
-                        null,
-                        0.28f
-                    );
-                    CreateMeshObject(
-                        "Book_" + row + "_" + b,
-                        parent,
-                        ProceduralMeshBuilder.GetBeveledBoxMesh(0.11f, h, 0.24f, 0.012f),
-                        new Vector3(-3.32f + b * 0.22f, 0.56f + row * 0.62f + h * 0.5f, 3.44f),
-                        Quaternion.Euler(0f, 0f, b == 5 ? -14f : (b == 2 ? 4f : 0f)),
-                        bookMat,
-                        false
-                    );
-                }
+                var angDeg = -25f + i * 21f; // layered arc behind opponent and flanking abyss
+                var rad = angDeg * Mathf.Deg2Rad;
+                var dist = 5.8f + (i % 4) * 2.9f;
+                var height = 0.6f + Mathf.Sin(i * 1.37f) * 2.1f + (i % 3) * 0.7f;
+                var radius = 0.68f + (i % 3) * 0.34f;
+                var depth = 0.88f + (i % 4) * 0.42f;
+
+                var islRoot = new GameObject("VortonFloatingIsland_" + i).transform;
+                islRoot.SetParent(parent, false);
+                islRoot.localPosition = new Vector3(
+                    Mathf.Cos(rad) * dist,
+                    height,
+                    Mathf.Sin(rad) * dist
+                );
+                islRoot.localRotation = Quaternion.Euler(0f, i * 37f, 0f);
+                islRoot.gameObject.AddComponent<FloatingVortonIslandMotion>();
 
                 CreateMeshObject(
-                    "Bookend_" + row,
-                    parent,
-                    ProceduralMeshBuilder.GetCrystalMesh(0.032f, 0.12f),
-                    new Vector3(-2.06f, 0.62f + row * 0.62f, 3.44f),
+                    "IslandRock",
+                    islRoot,
+                    ProceduralMeshBuilder.GetJaggedRockMesh(radius, depth, 400 + i * 19),
+                    Vector3.zero,
                     Quaternion.identity,
-                    brassMat,
+                    rockMat,
                     false
                 );
-            }
 
-            // Side drafting table with flickering candlestick, ink bottle, and antique chest (back-right).
-            CreateMeshObject(
-                "SideTableTop",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(1.26f, 0.06f, 0.64f, 0.025f),
-                new Vector3(2.85f, 0.82f, 3.15f),
-                Quaternion.identity,
-                woodMat,
-                false
-            );
-            float[] sx = { 2.34f, 3.36f };
-            float[] sz = { 2.92f, 3.38f };
-            for (var i = 0; i < sx.Length; i++)
-            {
-                for (var j = 0; j < sz.Length; j++)
+                // Crumbling LEGO brick cap & dangling debris
+                CreateMeshObject(
+                    "IslandBrickCap",
+                    islRoot,
+                    islandBrick,
+                    new Vector3(0f, 0.07f, 0f),
+                    Quaternion.Euler(0f, i * 19f, 0f),
+                    brickMat,
+                    false
+                );
+                CreateMeshObject(
+                    "IslandDebris",
+                    islRoot,
+                    islandDebris,
+                    new Vector3(radius * 0.55f, -depth * 0.48f, radius * 0.25f),
+                    Quaternion.Euler(18f, 34f, -22f),
+                    brickMat,
+                    false
+                );
+
+                // Dim glowing Vorton crystal or stud accent
+                var accentMat = crystalMats[i % crystalMats.Length];
+                if (i % 2 == 0)
+                {
+                    var cryst = CreateMeshObject(
+                        "IslandCrystal",
+                        islRoot,
+                        ProceduralMeshBuilder.GetCrystalMesh(0.14f, 0.42f),
+                        new Vector3(-radius * 0.28f, 0.48f, 0.14f),
+                        Quaternion.Euler(12f, 0f, -10f),
+                        accentMat,
+                        false
+                    );
+                    cryst.AddComponent<CrystalSpinMotion>();
+                }
+                else
                 {
                     CreateMeshObject(
-                        "SideLeg_" + i + "_" + j,
-                        parent,
-                        ProceduralMeshBuilder.GetTableLegMesh(),
-                        new Vector3(sx[i], 0f, sz[j]),
+                        "IslandStudBeacon",
+                        islRoot,
+                        studMesh,
+                        new Vector3(0f, 0.16f, 0f),
                         Quaternion.identity,
-                        darkWoodMat,
+                        accentMat,
                         false
-                    ).transform.localScale = new Vector3(0.55f, 1.12f, 0.55f);
+                    );
                 }
             }
 
-            CreateMeshObject(
-                "BrassCandlestick",
-                parent,
-                ProceduralMeshBuilder.GetCandlestickMesh(),
-                new Vector3(2.50f, 0.85f, 3.06f),
-                Quaternion.identity,
-                brassMat,
-                false
-            );
-            CreateMeshObject(
-                "CandleFlame",
-                parent,
-                ProceduralMeshBuilder.GetCrystalMesh(0.017f, 0.052f),
-                new Vector3(2.50f, 1.078f, 3.06f),
-                Quaternion.identity,
-                BonelliMaterialFactory.CreateEmissiveMaterial(new Color(1.0f, 0.72f, 0.22f), 3.1f),
-                false
-            );
-            var candleLightGo = new GameObject("CandlePointLight");
-            candleLightGo.transform.SetParent(parent, false);
-            candleLightGo.transform.position = new Vector3(2.50f, 1.14f, 3.06f);
-            var candleLight = candleLightGo.AddComponent<Light>();
-            candleLight.type = LightType.Point;
-            candleLight.color = new Color(1.0f, 0.68f, 0.30f);
-            candleLight.range = 4.2f;
-            candleLight.intensity = 1.9f;
-            candleLightGo.AddComponent<CandleFlickerLight>();
-
-            var inkBottle = CreateMeshObject(
-                "InkBottle",
-                parent,
-                ProceduralMeshBuilder.GetBottleMesh(),
-                new Vector3(2.86f, 0.85f, 3.06f),
-                Quaternion.identity,
-                BonelliMaterialFactory.CreateInkedMaterial(
-                    new Color(0.14f, 0.24f, 0.48f),
-                    0.003f,
-                    0.1f,
-                    null,
-                    0.82f
-                ),
-                false
-            );
-            inkBottle.transform.localScale = Vector3.one * 1.18f;
-
-            // Brass armillary/globe sculpture next to ink bottle.
-            CreateMeshObject(
-                "BrassGlobeBase",
-                parent,
-                ProceduralMeshBuilder.GetChamferedTileMesh(0.14f, 0.14f, 0.03f, 0.03f),
-                new Vector3(3.22f, 0.865f, 3.14f),
-                Quaternion.identity,
-                brassMat,
-                false
-            );
-            var globe = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            globe.name = "BrassGlobeSphere";
-            globe.transform.SetParent(parent, false);
-            globe.transform.position = new Vector3(3.22f, 1.02f, 3.14f);
-            globe.transform.localScale = Vector3.one * 0.22f;
-            globe.GetComponent<Renderer>().material = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.24f, 0.36f, 0.44f),
-                0.003f,
-                0.15f,
-                null,
-                0.68f
-            );
-            Object.Destroy(globe.GetComponent<Collider>());
-
-            // Antique leather deck chest on the floor near East wall.
-            var chest = CreateMeshObject(
-                "AntiqueDeckChest",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.76f, 0.42f, 0.46f, 0.035f),
-                new Vector3(3.15f, 0.21f, 1.55f),
-                Quaternion.Euler(0f, -22f, 0f),
-                darkWoodMat,
-                false
-            );
-            chest.AddComponent<BoxCollider>().size = new Vector3(0.76f, 0.42f, 0.46f);
-            CreateMeshObject(
-                "ChestStrap",
-                chest.transform,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.78f, 0.055f, 0.48f, 0.01f),
-                new Vector3(0f, 0.08f, 0f),
-                Quaternion.identity,
-                brassMat,
-                false
-            );
-
-            // Specimen pedestal displaying a hovering faceted Cristallo di Realtà!
-            CreateMeshObject(
-                "CrystalPedestal",
-                parent,
-                ProceduralMeshBuilder.GetChamferedTileMesh(0.46f, 0.46f, 0.96f, 0.06f),
-                new Vector3(3.15f, 0.48f, -2.15f),
-                Quaternion.identity,
-                darkWoodMat,
-                false
-            );
-            var specimenCrystal = CreateMeshObject(
-                "RealityCrystalSpecimen",
-                parent,
-                ProceduralMeshBuilder.GetCrystalMesh(0.14f, 0.36f),
-                new Vector3(3.15f, 1.24f, -2.15f),
-                Quaternion.identity,
-                BonelliMaterialFactory.CreateEmissiveMaterial(new Color(0.28f, 0.86f, 1.0f), 2.2f),
-                false
-            );
-            specimenCrystal.AddComponent<CrystalSpinMotion>();
-
-            var crystalLightGo = new GameObject("CrystalSpecimenLight");
-            crystalLightGo.transform.SetParent(parent, false);
-            crystalLightGo.transform.position = new Vector3(3.15f, 1.28f, -2.15f);
-            var crystalLight = crystalLightGo.AddComponent<Light>();
-            crystalLight.type = LightType.Point;
-            crystalLight.color = new Color(0.32f, 0.85f, 1.0f);
-            crystalLight.range = 4.8f;
-            crystalLight.intensity = 2.2f;
-
-            // Secret evidence corkboard on East wall with AI Bonelli card miniatures + crimson yarn!
-            CreateMeshObject(
-                "CorkboardFrame",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.08f, 1.32f, 2.04f, 0.02f),
-                new Vector3(3.92f, 1.72f, 0.0f),
-                Quaternion.identity,
-                darkWoodMat,
-                false
-            );
-            CreateBox(
-                "CorkboardSurface",
-                parent,
-                new Vector3(3.87f, 1.72f, 0.0f),
-                new Vector3(0.04f, 1.18f, 1.90f),
-                corkMat,
-                false
-            );
-
-            BuildWallArtFrame(
-                parent,
-                "Evidence_Scout",
-                new Vector3(3.82f, 1.94f, -0.52f),
-                Quaternion.Euler(0f, 90f, -5f),
-                0.38f,
-                "CardArt/vp_orbital_scout.png",
-                darkWoodMat
-            );
-            BuildWallArtFrame(
-                parent,
-                "Evidence_Sleuth",
-                new Vector3(3.82f, 1.50f, 0.04f),
-                Quaternion.Euler(0f, 90f, 4f),
-                0.38f,
-                "CardArt/nc_alley_sleuth.png",
-                darkWoodMat
-            );
-            BuildWallArtFrame(
-                parent,
-                "Evidence_Warden",
-                new Vector3(3.82f, 1.88f, 0.56f),
-                Quaternion.Euler(0f, 90f, 6f),
-                0.38f,
-                "CardArt/nc_clockwork_warden.png",
-                darkWoodMat
-            );
-
-            // Red investigation yarn lines connecting the evidence photos.
-            CreateYarnLine(
-                parent,
-                "Yarn1",
-                new Vector3(3.80f, 1.98f, -0.52f),
-                new Vector3(3.80f, 1.58f, 0.04f),
-                yarnMat
-            );
-            CreateYarnLine(
-                parent,
-                "Yarn2",
-                new Vector3(3.80f, 1.58f, 0.04f),
-                new Vector3(3.80f, 1.94f, 0.56f),
-                yarnMat
-            );
-            CreateYarnLine(
-                parent,
-                "Yarn3",
-                new Vector3(3.80f, 1.98f, -0.52f),
-                new Vector3(3.80f, 1.94f, 0.56f),
-                yarnMat
-            );
-
-            // Framed Bonelli AI gallery posters on South wall (ALL high-res AI paintings!).
-            BuildWallArtFrame(
-                parent,
-                "Poster_Lancer",
-                new Vector3(-1.35f, 1.88f, -3.93f),
-                Quaternion.Euler(0f, 180f, 0f),
-                0.86f,
-                "CardArt/vp_solar_lancer.png",
-                darkWoodMat
-            );
-            BuildWallArtFrame(
-                parent,
-                "Poster_Spectre",
-                new Vector3(0f, 1.95f, -3.93f),
-                Quaternion.Euler(0f, 180f, 0f),
-                0.94f,
-                "CardArt/nc_eclipse_duelist.png",
-                darkWoodMat
-            );
-            BuildWallArtFrame(
-                parent,
-                "Poster_Nova",
-                new Vector3(1.35f, 1.88f, -3.93f),
-                Quaternion.Euler(0f, 180f, 0f),
-                0.86f,
-                "CardArt/vp_nova_sovereign.png",
-                darkWoodMat
-            );
-
-            // Two additional framed AI paintings on North wall framing the hideout door!
-            BuildWallArtFrame(
-                parent,
-                "Poster_Paragon",
-                new Vector3(-0.78f, 1.92f, 3.93f),
-                Quaternion.identity,
-                0.76f,
-                "CardArt/nc_solar_paragon.png",
-                darkWoodMat
-            );
-            BuildWallArtFrame(
-                parent,
-                "Poster_Aegis",
-                new Vector3(2.38f, 1.92f, 3.93f),
-                Quaternion.identity,
-                0.76f,
-                "CardArt/vp_aegis_commander.png",
-                darkWoodMat
-            );
-
-            // Mullioned rain-night moonlight window on West wall + translucent volumetric beam.
-            var windowGlow = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(0.32f, 0.48f, 0.86f),
-                1.3f
-            );
-            CreateMeshObject(
-                "MoonWindowFrame",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.08f, 1.24f, 1.48f, 0.02f),
-                new Vector3(-3.94f, 2.25f, 0.2f),
-                Quaternion.identity,
-                darkWoodMat,
-                false
-            );
-            CreateBox(
-                "MoonWindowPane",
-                parent,
-                new Vector3(-3.91f, 2.25f, 0.2f),
-                new Vector3(0.04f, 1.06f, 1.28f),
-                windowGlow,
-                false
-            );
-            // Cross mullions dividing window into classic Italian loft panes.
-            CreateBox(
-                "WindowMullionV",
-                parent,
-                new Vector3(-3.88f, 2.25f, 0.2f),
-                new Vector3(0.05f, 1.12f, 0.06f),
-                darkWoodMat,
-                false
-            );
-            CreateBox(
-                "WindowMullionH",
-                parent,
-                new Vector3(-3.88f, 2.25f, 0.2f),
-                new Vector3(0.05f, 0.06f, 1.34f),
-                darkWoodMat,
-                false
-            );
-
-            var moonSpotGo = new GameObject("MoonlightSpot");
-            moonSpotGo.transform.SetParent(parent, false);
-            moonSpotGo.transform.position = new Vector3(-3.72f, 2.25f, 0.2f);
-            moonSpotGo.transform.rotation = Quaternion.Euler(28f, 90f, 0f);
-            var moonSpot = moonSpotGo.AddComponent<Light>();
-            moonSpot.type = LightType.Spot;
-            moonSpot.color = new Color(0.46f, 0.66f, 1.0f);
-            moonSpot.range = 8.5f;
-            moonSpot.spotAngle = 62f;
-            moonSpot.innerSpotAngle = 28f;
-            moonSpot.intensity = 4.5f;
-            moonSpot.shadows = LightShadows.None;
-
-            // Soft volumetric-style moonlight shaft slab slanting into the room.
-            var beamMat = BonelliMaterialFactory.CreateTranslucentBeamMaterial(
-                new Color(0.44f, 0.64f, 1.0f, 0.055f)
-            );
-            var shaft = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            shaft.name = "MoonlightShaft";
-            shaft.transform.SetParent(parent, false);
-            shaft.transform.position = new Vector3(-2.3f, 1.48f, 0.2f);
-            shaft.transform.rotation = Quaternion.Euler(0f, 0f, 26f);
-            shaft.transform.localScale = new Vector3(3.2f, 0.92f, 1.12f);
-            shaft.GetComponent<Renderer>().material = beamMat;
-            Object.Destroy(shaft.GetComponent<Collider>());
-
-            // Heavy framed hideout door on North wall with brass handle and trim panels.
-            var door = CreateMeshObject(
-                "HideoutDoor",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(1.18f, 2.34f, 0.10f, 0.025f),
-                new Vector3(0.95f, 1.17f, 3.92f),
-                Quaternion.identity,
-                darkWoodMat,
-                false
-            );
-            door.AddComponent<BoxCollider>().size = new Vector3(1.18f, 2.34f, 0.10f);
-            CreateMeshObject(
-                "DoorHandle",
-                parent,
-                ProceduralMeshBuilder.GetCrystalMesh(0.036f, 0.075f),
-                new Vector3(0.54f, 1.08f, 3.83f),
-                Quaternion.identity,
-                brassMat,
-                false
-            );
-            CreateMeshObject(
-                "DoorPanelTop",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.84f, 0.80f, 0.04f, 0.01f),
-                new Vector3(0.95f, 1.70f, 3.86f),
-                Quaternion.identity,
-                woodMat,
-                false
-            );
-            CreateMeshObject(
-                "DoorPanelBot",
-                parent,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(0.84f, 0.80f, 0.04f, 0.01f),
-                new Vector3(0.95f, 0.66f, 3.86f),
-                Quaternion.identity,
-                woodMat,
-                false
-            );
+            CreateCosmicDustParticles(parent, new Vector3(0f, 1.85f, 1.2f));
         }
 
-        private static void BuildWallArtFrame(
-            Transform parent,
-            string name,
-            Vector3 pos,
-            Quaternion rot,
-            float size,
-            string streamingRelativePath,
-            Material frameMat
-        )
+        private static void CreateCosmicDustParticles(Transform parent, Vector3 pos)
         {
-            var root = new GameObject(name).transform;
-            root.SetParent(parent, false);
-            root.position = pos;
-            root.rotation = rot;
-
-            CreateMeshObject(
-                "Frame",
-                root,
-                ProceduralMeshBuilder.GetBeveledBoxMesh(size, size, 0.048f, 0.015f),
-                Vector3.zero,
-                Quaternion.identity,
-                frameMat,
-                false
-            );
-
-            var artTex = BonelliMaterialFactory.LoadStreamingTexture(
-                streamingRelativePath,
-                false,
-                true
-            );
-            if (artTex != null)
-            {
-                var artQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                artQuad.name = "ArtPrint";
-                artQuad.transform.SetParent(root, false);
-                artQuad.transform.localPosition = new Vector3(0f, 0f, -0.028f);
-                artQuad.transform.localRotation = Quaternion.identity;
-                artQuad.transform.localScale = new Vector3(size * 0.84f, size * 0.84f, 1f);
-                artQuad.GetComponent<Renderer>().material =
-                    BonelliMaterialFactory.CreateCardFaceMaterial(artTex);
-                Object.Destroy(artQuad.GetComponent<Collider>());
-            }
-        }
-
-        private static void CreateYarnLine(
-            Transform parent,
-            string name,
-            Vector3 from,
-            Vector3 to,
-            Material mat
-        )
-        {
-            var mid = (from + to) * 0.5f;
-            var delta = to - from;
-            var dist = delta.magnitude;
-            var line = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            line.name = name;
-            line.transform.SetParent(parent, false);
-            line.transform.position = mid;
-            line.transform.rotation = Quaternion.LookRotation(delta.normalized, Vector3.right);
-            line.transform.localScale = new Vector3(0.012f, 0.012f, dist);
-            line.GetComponent<Renderer>().material = mat;
-            Object.Destroy(line.GetComponent<Collider>());
-        }
-
-        private static void CreateAmbientDustParticles(Transform parent, Vector3 pos)
-        {
-            var go = new GameObject("HideoutDustMotes");
+            var go = new GameObject("VortonCosmicDust");
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
 
             var ps = go.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(4.0f, 7.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.06f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.022f);
-            main.startColor = new Color(1.0f, 0.88f, 0.62f, 0.44f);
-            main.maxParticles = 44;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(5.5f, 10.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.015f, 0.055f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.024f);
+            main.startColor = new Color(0.54f, 0.72f, 0.86f, 0.30f);
+            main.maxParticles = 64;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
 
             var emission = ps.emission;
-            emission.rateOverTime = 7f;
+            emission.rateOverTime = 8f;
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(3.0f, 1.4f, 2.4f);
+            shape.scale = new Vector3(11.0f, 4.2f, 9.0f);
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.material = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(1.0f, 0.86f, 0.56f),
-                1.5f
+                new Color(0.46f, 0.68f, 0.88f),
+                1.25f
             );
         }
 
@@ -1689,33 +1384,6 @@ namespace Realities.Unity.World
             if (keepCollider)
             {
                 go.AddComponent<MeshCollider>().sharedMesh = mesh;
-            }
-
-            return go;
-        }
-
-        private static GameObject CreateBox(
-            string name,
-            Transform parent,
-            Vector3 position,
-            Vector3 scale,
-            Material material,
-            bool keepCollider
-        )
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.position = position;
-            go.transform.localScale = scale;
-            go.GetComponent<Renderer>().material = material;
-            if (!keepCollider)
-            {
-                var col = go.GetComponent<Collider>();
-                if (col != null)
-                {
-                    Object.Destroy(col);
-                }
             }
 
             return go;

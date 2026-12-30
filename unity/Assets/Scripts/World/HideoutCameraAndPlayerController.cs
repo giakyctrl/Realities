@@ -18,7 +18,8 @@ namespace Realities.Unity.World
         private const float StandingEyeHeight = 1.62f;
         private const float WalkSpeed = 3.2f;
         private const float MouseSensitivity = 2.2f;
-        private const float RoomLimit = 3.45f;
+        private const float DaisLimit = 3.85f;
+        private const float TableExclusionRadius = 1.58f;
         private const float TransitionDuration = 0.45f;
 
         private Camera _camera;
@@ -100,17 +101,16 @@ namespace Realities.Unity.World
                 camGo.AddComponent<AudioListener>();
             }
 
-            _camera.fieldOfView = 52f;
+            _camera.fieldOfView = 55f;
             _camera.nearClipPlane = 0.05f;
-            _camera.farClipPlane = 60f;
+            _camera.farClipPlane = 85f;
             _camera.clearFlags = CameraClearFlags.SolidColor;
-            _camera.backgroundColor = new Color(0.04f, 0.04f, 0.07f);
+            _camera.backgroundColor = new Color(0.010f, 0.013f, 0.024f);
 
 #if REALITIES_HAS_URP
             var camData = _camera.GetUniversalAdditionalCameraData();
             camData.renderPostProcessing = true;
-            camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            camData.antialiasingQuality = AntialiasingQuality.High;
+            camData.antialiasing = AntialiasingMode.None;
             camData.stopNaN = true;
 #endif
 
@@ -297,10 +297,22 @@ namespace Realities.Unity.World
                 _headBobTimer = 0f;
             }
 
-            // Keep player comfortably inside the secret hideout walls.
+            // Keep player on the circular Vorton dais and outside the circular Toy Pad table.
             var clamped = _playerBody.transform.position;
-            clamped.x = Mathf.Clamp(clamped.x, -RoomLimit, RoomLimit);
-            clamped.z = Mathf.Clamp(clamped.z, -RoomLimit, RoomLimit);
+            var radial = new Vector2(clamped.x, clamped.z);
+            var dist = radial.magnitude;
+            if (dist > DaisLimit)
+            {
+                radial = radial.normalized * DaisLimit;
+            }
+            else if (dist < TableExclusionRadius)
+            {
+                var dir = dist > 0.001f ? radial / dist : new Vector2(0f, -1f);
+                radial = dir * TableExclusionRadius;
+            }
+
+            clamped.x = radial.x;
+            clamped.z = radial.y;
             clamped.y = 0f;
             _playerBody.transform.position = clamped;
 
