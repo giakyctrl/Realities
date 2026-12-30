@@ -4,17 +4,65 @@ using System.Collections.Generic;
 using Realities.Unity.Visuals;
 using Realities.Unity.World;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace Realities.Unity.Duel
 {
     public sealed class DuelAnimationDirector : MonoBehaviour
     {
+        private static readonly WaitForSeconds ImpactPauseWait = new WaitForSeconds(0.11f);
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        private static readonly Vector3 TributeCrystalScale = Vector3.one;
+        private static readonly Vector3 TransformShardScale = new Vector3(
+            0.025f / 0.042f,
+            0.08f / 0.115f,
+            0.025f / 0.042f
+        );
+        private static readonly Vector3 ImpactBurstScale = new Vector3(
+            0.13f / 0.042f,
+            0.24f / 0.115f,
+            0.13f / 0.042f
+        );
+
         private HideoutCameraAndPlayerController _cameraController;
+        private MaterialPropertyBlock _mpb;
+        private readonly Stack<GameObject> _ringPool = new Stack<GameObject>();
+        private readonly Stack<GameObject> _crystalPool = new Stack<GameObject>();
+        private readonly Dictionary<GameObject, Renderer> _rendererCache =
+            new Dictionary<GameObject, Renderer>();
 
         public void Initialize(HideoutCameraAndPlayerController cameraController)
         {
             _cameraController = cameraController;
+            if (_mpb == null)
+            {
+                _mpb = new MaterialPropertyBlock();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            while (_ringPool.Count > 0)
+            {
+                var go = _ringPool.Pop();
+                if (go != null)
+                {
+                    Object.Destroy(go);
+                }
+            }
+
+            while (_crystalPool.Count > 0)
+            {
+                var go = _crystalPool.Pop();
+                if (go != null)
+                {
+                    Object.Destroy(go);
+                }
+            }
+
+            _rendererCache.Clear();
         }
 
         public void PlayDrawArc(
@@ -122,25 +170,22 @@ namespace Realities.Unity.Duel
             Color universeColor
         )
         {
-            var rings = new List<GameObject>();
-            var crystals = new List<GameObject>();
-            var beamMat = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(0.32f, 0.88f, 0.96f),
-                2.0f
-            );
-            var crystalMat = BonelliMaterialFactory.CreateEmissiveMaterial(universeColor, 2.4f);
-            var crystalMesh = ProceduralMeshBuilder.GetCrystalMesh(0.042f, 0.115f);
+            var rings = new List<GameObject>(tributePositions.Count);
+            var crystals = new List<GameObject>(tributePositions.Count);
+            var beamHdr = ToHdrColor(new Color(0.32f, 0.88f, 0.96f), 2.0f);
+            var crystalHdr = ToHdrColor(universeColor, 2.4f);
 
             for (var i = 0; i < tributePositions.Count; i++)
             {
-                var ring = SpawnRing("CrystalChannelRing", tributePositions[i], 0.12f, beamMat);
-                rings.Add(ring);
-
-                var crystal = new GameObject("RealityCrystalOrb");
-                crystal.transform.position = tributePositions[i] + Vector3.up * 0.10f;
-                crystal.AddComponent<MeshFilter>().sharedMesh = crystalMesh;
-                crystal.AddComponent<MeshRenderer>().material = crystalMat;
-                crystals.Add(crystal);
+                rings.Add(RentRing("CrystalChannelRing", tributePositions[i], 0.12f, beamHdr));
+                crystals.Add(
+                    RentCrystal(
+                        "RealityCrystalOrb",
+                        tributePositions[i] + Vector3.up * 0.10f,
+                        TributeCrystalScale,
+                        crystalHdr
+                    )
+                );
             }
 
             var duration = 0.54f;
@@ -175,12 +220,12 @@ namespace Realities.Unity.Duel
 
             for (var i = 0; i < rings.Count; i++)
             {
-                Object.Destroy(rings[i]);
+                ReturnRing(rings[i]);
             }
 
             for (var i = 0; i < crystals.Count; i++)
             {
-                Object.Destroy(crystals[i]);
+                ReturnCrystal(crystals[i]);
             }
 
             StartCoroutine(SummonSlamRoutine(targetPos, universeColor, true));
@@ -196,16 +241,14 @@ namespace Realities.Unity.Duel
             var originPos = card.transform.position;
             var originRot = card.transform.rotation;
 
-            var ringMat = BonelliMaterialFactory.CreateEmissiveMaterial(energyColor, 2.5f);
-            var ring = SpawnRing("TransformRing", originPos + Vector3.up * 0.05f, 0.18f, ringMat);
-            var crystalMesh = ProceduralMeshBuilder.GetCrystalMesh(0.025f, 0.08f);
-            var shards = new List<GameObject>();
+            var ringHdr = ToHdrColor(energyColor, 2.5f);
+            var ring = RentRing("TransformRing", originPos + Vector3.up * 0.05f, 0.18f, ringHdr);
+            var shards = new List<GameObject>(4);
             for (var i = 0; i < 4; i++)
             {
-                var shard = new GameObject("TransformShard_" + i);
-                shard.AddComponent<MeshFilter>().sharedMesh = crystalMesh;
-                shard.AddComponent<MeshRenderer>().material = ringMat;
-                shards.Add(shard);
+                shards.Add(
+                    RentCrystal("TransformShard_" + i, originPos, TransformShardScale, ringHdr)
+                );
             }
 
             if (_cameraController != null)
@@ -269,26 +312,19 @@ namespace Realities.Unity.Duel
                 card.SetAnimationLock(false);
             }
 
-            if (ring != null)
-            {
-                Object.Destroy(ring);
-            }
-
+            ReturnRing(ring);
             for (var i = 0; i < shards.Count; i++)
             {
-                if (shards[i] != null)
-                {
-                    Object.Destroy(shards[i]);
-                }
+                ReturnCrystal(shards[i]);
             }
         }
 
         private IEnumerator SummonSlamRoutine(Vector3 tilePos, Color color, bool isBoss)
         {
-            var mat = BonelliMaterialFactory.CreateEmissiveMaterial(color, isBoss ? 2.5f : 1.7f);
-            var ring = SpawnRing("SummonShockwave", tilePos + Vector3.up * 0.02f, 0.12f, mat);
+            var hdr = ToHdrColor(color, isBoss ? 2.5f : 1.7f);
+            var ring = RentRing("SummonShockwave", tilePos + Vector3.up * 0.02f, 0.12f, hdr);
             var pillar = isBoss
-                ? SpawnRing("BossBeam", tilePos + Vector3.up * 0.35f, 0.18f, mat)
+                ? RentRing("BossBeam", tilePos + Vector3.up * 0.35f, 0.18f, hdr)
                 : null;
 
             if (_cameraController != null)
@@ -324,21 +360,14 @@ namespace Realities.Unity.Duel
                 yield return null;
             }
 
-            if (ring != null)
-            {
-                Object.Destroy(ring);
-            }
-
-            if (pillar != null)
-            {
-                Object.Destroy(pillar);
-            }
+            ReturnRing(ring);
+            ReturnRing(pillar);
         }
 
         private IEnumerator TerrainMorphRoutine(Vector3 tilePos, Color biomeColor)
         {
-            var mat = BonelliMaterialFactory.CreateEmissiveMaterial(biomeColor, 2.0f);
-            var ring = SpawnRing("TerrainMorphRing", tilePos + Vector3.up * 0.03f, 0.18f, mat);
+            var hdr = ToHdrColor(biomeColor, 2.0f);
+            var ring = RentRing("TerrainMorphRing", tilePos + Vector3.up * 0.03f, 0.18f, hdr);
             var duration = 0.36f;
             var elapsed = 0f;
 
@@ -356,10 +385,7 @@ namespace Realities.Unity.Duel
                 yield return null;
             }
 
-            if (ring != null)
-            {
-                Object.Destroy(ring);
-            }
+            ReturnRing(ring);
         }
 
         private IEnumerator AttackRoutine(
@@ -382,22 +408,20 @@ namespace Realities.Unity.Duel
             var impactColor = isDirect
                 ? new Color(0.88f, 0.24f, 0.22f)
                 : new Color(0.32f, 0.88f, 0.96f);
-            var burst = new GameObject("ImpactCrystalBurst");
-            burst.transform.position = hitPoint;
-            burst.AddComponent<MeshFilter>().sharedMesh = ProceduralMeshBuilder.GetCrystalMesh(
-                0.13f,
-                0.24f
+            var burst = RentCrystal(
+                "ImpactCrystalBurst",
+                hitPoint,
+                ImpactBurstScale,
+                ToHdrColor(impactColor, 2.3f)
             );
-            burst.AddComponent<MeshRenderer>().material =
-                BonelliMaterialFactory.CreateEmissiveMaterial(impactColor, 2.3f);
 
             if (_cameraController != null)
             {
                 _cameraController.TriggerCameraShake(0.06f, 0.22f);
             }
 
-            yield return new WaitForSeconds(0.11f);
-            Object.Destroy(burst);
+            yield return ImpactPauseWait;
+            ReturnCrystal(burst);
 
             if (!attackerDestroyed && attacker != null)
             {
@@ -427,20 +451,104 @@ namespace Realities.Unity.Duel
             }
         }
 
-        private static GameObject SpawnRing(
-            string name,
-            Vector3 position,
-            float scaleXZ,
-            Material material
-        )
+        private GameObject RentRing(string name, Vector3 position, float scaleXZ, Color hdrColor)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            GameObject go = null;
+            while (_ringPool.Count > 0 && go == null)
+            {
+                go = _ringPool.Pop();
+            }
+
+            if (go == null)
+            {
+                go = CreateVfxObject(name, ProceduralMeshBuilder.GetVfxCylinderRingMesh());
+            }
+
             go.name = name;
             go.transform.position = position;
+            go.transform.rotation = Quaternion.identity;
             go.transform.localScale = new Vector3(scaleXZ, 0.01f, scaleXZ);
-            go.GetComponent<Renderer>().material = material;
-            Object.Destroy(go.GetComponent<Collider>());
+            ApplyColor(go, hdrColor);
+            go.SetActive(true);
             return go;
+        }
+
+        private GameObject RentCrystal(string name, Vector3 position, Vector3 scale, Color hdrColor)
+        {
+            GameObject go = null;
+            while (_crystalPool.Count > 0 && go == null)
+            {
+                go = _crystalPool.Pop();
+            }
+
+            if (go == null)
+            {
+                go = CreateVfxObject(name, ProceduralMeshBuilder.GetCrystalMesh(0.042f, 0.115f));
+            }
+
+            go.name = name;
+            go.transform.position = position;
+            go.transform.rotation = Quaternion.identity;
+            go.transform.localScale = scale;
+            ApplyColor(go, hdrColor);
+            go.SetActive(true);
+            return go;
+        }
+
+        private GameObject CreateVfxObject(string name, Mesh mesh)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = BonelliMaterialFactory.GetSharedVfxUnlitMaterial();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            _rendererCache[go] = mr;
+            return go;
+        }
+
+        private void ApplyColor(GameObject go, Color hdrColor)
+        {
+            if (_mpb == null)
+            {
+                _mpb = new MaterialPropertyBlock();
+            }
+
+            if (_rendererCache.TryGetValue(go, out var mr) && mr != null)
+            {
+                _mpb.SetColor(BaseColorId, hdrColor);
+                mr.SetPropertyBlock(_mpb);
+            }
+        }
+
+        private void ReturnRing(GameObject go)
+        {
+            if (go == null)
+            {
+                return;
+            }
+
+            go.SetActive(false);
+            _ringPool.Push(go);
+        }
+
+        private void ReturnCrystal(GameObject go)
+        {
+            if (go == null)
+            {
+                return;
+            }
+
+            go.SetActive(false);
+            _crystalPool.Push(go);
+        }
+
+        private static Color ToHdrColor(Color color, float intensity)
+        {
+            var hdr = color * intensity;
+            hdr.a = color.a;
+            return hdr;
         }
     }
 }

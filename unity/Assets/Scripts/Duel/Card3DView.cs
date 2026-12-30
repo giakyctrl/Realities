@@ -2,6 +2,7 @@ using Realities.Core.Cards;
 using Realities.Core.Duel;
 using Realities.Unity.Visuals;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Realities.Unity.Duel
 {
@@ -14,21 +15,27 @@ namespace Realities.Unity.Duel
 
         private Renderer _frontRenderer;
         private TextMesh _titleText;
-        private TextMesh _titleShadow;
         private TextMesh _typeBadgeText;
         private TextMesh _costText;
         private TextMesh _metaText;
         private TextMesh _descText;
         private TextMesh _atkText;
-        private TextMesh _atkShadow;
         private TextMesh _defText;
-        private TextMesh _defShadow;
         private TextMesh _nonUnitBannerText;
         private Vector3 _targetPosition;
         private Quaternion _targetRotation;
         private Vector3 _targetScale = Vector3.one;
         private float _moveSpeed = 12f;
         private bool _poseLockedByAnimation;
+        private bool _poseSettled = true;
+
+        private bool _statsInitialized;
+        private int _lastAtk;
+        private int _lastDef;
+        private int _lastBaseAtk;
+        private int _lastBaseDef;
+        private int _lastWeight;
+        private int _lastBaseWeight;
 
         public CardInstance Card { get; private set; }
         public int InstanceId
@@ -55,11 +62,9 @@ namespace Realities.Unity.Duel
                     CornerRadius,
                     5
                 );
-            body.AddComponent<MeshRenderer>().material = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.08f, 0.06f, 0.05f),
-                0.0012f,
-                0.20f
-            );
+            var bodyRenderer = body.AddComponent<MeshRenderer>();
+            bodyRenderer.sharedMaterial = BonelliMaterialFactory.GetSharedCardEdgeMaterial();
+            bodyRenderer.shadowCastingMode = ShadowCastingMode.Off;
 
             var faceMesh = ProceduralMeshBuilder.GetRoundedCardFaceMesh(
                 CardWidth - 0.004f,
@@ -74,9 +79,10 @@ namespace Realities.Unity.Duel
             front.transform.localPosition = new Vector3(0f, 0f, -CardThickness * 0.54f);
             front.AddComponent<MeshFilter>().sharedMesh = faceMesh;
             _frontRenderer = front.AddComponent<MeshRenderer>();
-            _frontRenderer.material = BonelliMaterialFactory.CreateCardFaceMaterial(
+            _frontRenderer.sharedMaterial = BonelliMaterialFactory.CreateCardFaceMaterial(
                 ComicCardArtGenerator.GetFrontTexture(def, requiredCrystals)
             );
+            _frontRenderer.shadowCastingMode = ShadowCastingMode.Off;
 
             // Back artwork face (facing +Z).
             var back = new GameObject("CardBack");
@@ -84,10 +90,11 @@ namespace Realities.Unity.Duel
             back.transform.localPosition = new Vector3(0f, 0f, CardThickness * 0.54f);
             back.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             back.AddComponent<MeshFilter>().sharedMesh = faceMesh;
-            back.AddComponent<MeshRenderer>().material =
-                BonelliMaterialFactory.CreateCardFaceMaterial(
-                    ComicCardArtGenerator.GetBackTexture()
-                );
+            var backRenderer = back.AddComponent<MeshRenderer>();
+            backRenderer.sharedMaterial = BonelliMaterialFactory.CreateCardFaceMaterial(
+                ComicCardArtGenerator.GetBackTexture()
+            );
+            backRenderer.shadowCastingMode = ShadowCastingMode.Off;
 
             BuildFaceLabels(def, requiredCrystals);
 
@@ -97,26 +104,28 @@ namespace Realities.Unity.Duel
             _targetPosition = transform.position;
             _targetRotation = transform.rotation;
             _targetScale = transform.localScale;
+            _poseSettled = true;
+            _statsInitialized = true;
+            _lastAtk = def.Attack;
+            _lastDef = def.Defense;
+            _lastBaseAtk = def.Attack;
+            _lastBaseDef = def.Defense;
+            _lastWeight = def.Weight;
+            _lastBaseWeight = def.Weight;
         }
 
         public void RefreshDefinition(CardDefinition def, int requiredCrystals = -1)
         {
             if (_frontRenderer != null)
             {
-                _frontRenderer.material = BonelliMaterialFactory.CreateCardFaceMaterial(
+                _frontRenderer.sharedMaterial = BonelliMaterialFactory.CreateCardFaceMaterial(
                     ComicCardArtGenerator.GetFrontTexture(def, requiredCrystals)
                 );
             }
 
-            var title = Truncate(def.Name, 17);
             if (_titleText != null)
             {
-                _titleText.text = title;
-            }
-
-            if (_titleShadow != null)
-            {
-                _titleShadow.text = title;
+                _titleText.text = Truncate(def.Name, 17);
             }
 
             if (_typeBadgeText != null)
@@ -134,6 +143,7 @@ namespace Realities.Unity.Duel
                 _descText.text = WrapText(def.Description, 30, 3);
             }
 
+            _statsInitialized = false;
             UpdateLiveStats(
                 def.Attack,
                 def.Defense,
@@ -155,6 +165,15 @@ namespace Realities.Unity.Duel
             _targetRotation = rotation;
             _targetScale = scale;
             _moveSpeed = speed;
+
+            if (
+                (transform.position - position).sqrMagnitude > 1e-7f
+                || Quaternion.Angle(transform.rotation, rotation) > 0.05f
+                || (transform.localScale - scale).sqrMagnitude > 1e-7f
+            )
+            {
+                _poseSettled = false;
+            }
         }
 
         public void SnapToPose(Vector3 position, Quaternion rotation, Vector3 scale)
@@ -165,11 +184,16 @@ namespace Realities.Unity.Duel
             transform.position = position;
             transform.rotation = rotation;
             transform.localScale = scale;
+            _poseSettled = true;
         }
 
         public void SetAnimationLock(bool locked)
         {
             _poseLockedByAnimation = locked;
+            if (!locked)
+            {
+                _poseSettled = false;
+            }
         }
 
         public void UpdateLiveStats(
@@ -181,6 +205,27 @@ namespace Realities.Unity.Duel
             int baseWeight
         )
         {
+            if (
+                _statsInitialized
+                && _lastAtk == currentAttack
+                && _lastDef == currentDefense
+                && _lastBaseAtk == baseAttack
+                && _lastBaseDef == baseDefense
+                && _lastWeight == currentWeight
+                && _lastBaseWeight == baseWeight
+            )
+            {
+                return;
+            }
+
+            _statsInitialized = true;
+            _lastAtk = currentAttack;
+            _lastDef = currentDefense;
+            _lastBaseAtk = baseAttack;
+            _lastBaseDef = baseDefense;
+            _lastWeight = currentWeight;
+            _lastBaseWeight = baseWeight;
+
             var def = Card != null ? Card.Definition : null;
             if (def != null && def.IsUnit && _metaText != null)
             {
@@ -201,13 +246,7 @@ namespace Realities.Unity.Duel
 
             if (_atkText != null)
             {
-                var str = "ATK: " + currentAttack;
-                _atkText.text = str;
-                if (_atkShadow != null)
-                {
-                    _atkShadow.text = str;
-                }
-
+                _atkText.text = "ATK: " + currentAttack;
                 if (currentAttack > baseAttack)
                 {
                     _atkText.color = new Color(0.42f, 0.96f, 0.91f);
@@ -224,13 +263,7 @@ namespace Realities.Unity.Duel
 
             if (_defText != null)
             {
-                var str = "DEF: " + currentDefense;
-                _defText.text = str;
-                if (_defShadow != null)
-                {
-                    _defShadow.text = str;
-                }
-
+                _defText.text = "DEF: " + currentDefense;
                 if (currentDefense > baseDefense)
                 {
                     _defText.color = new Color(0.42f, 0.96f, 0.91f);
@@ -248,15 +281,33 @@ namespace Realities.Unity.Duel
 
         private void Update()
         {
-            if (_poseLockedByAnimation)
+            if (_poseLockedByAnimation || _poseSettled)
             {
                 return;
             }
 
             var t = Mathf.Clamp01(Time.deltaTime * _moveSpeed);
-            transform.position = Vector3.Lerp(transform.position, _targetPosition, t);
-            transform.rotation = Quaternion.Slerp(transform.rotation, _targetRotation, t);
-            transform.localScale = Vector3.Lerp(transform.localScale, _targetScale, t);
+            var nextPos = Vector3.Lerp(transform.position, _targetPosition, t);
+            var nextRot = Quaternion.Slerp(transform.rotation, _targetRotation, t);
+            var nextScale = Vector3.Lerp(transform.localScale, _targetScale, t);
+
+            if (
+                (nextPos - _targetPosition).sqrMagnitude <= 1e-6f
+                && Quaternion.Angle(nextRot, _targetRotation) <= 0.05f
+                && (nextScale - _targetScale).sqrMagnitude <= 1e-6f
+            )
+            {
+                transform.position = _targetPosition;
+                transform.rotation = _targetRotation;
+                transform.localScale = _targetScale;
+                _poseSettled = true;
+            }
+            else
+            {
+                transform.position = nextPos;
+                transform.rotation = nextRot;
+                transform.localScale = nextScale;
+            }
         }
 
         private void BuildFaceLabels(CardDefinition def, int requiredCrystals)
@@ -265,14 +316,6 @@ namespace Realities.Unity.Duel
             var titleStr = Truncate(def.Name, 18);
 
             // 1. Header: Name (left) + dark circular attribute symbol (top-right)
-            _titleShadow = CreateText(
-                "TitleShadow",
-                new Vector3(-0.017f + 0.0011f, 0.1290f - 0.0011f, faceZ + 0.0004f),
-                titleStr,
-                84,
-                0.00112f,
-                new Color(0.03f, 0.02f, 0.02f, 0.96f)
-            );
             _titleText = CreateText(
                 "TitleText",
                 new Vector3(-0.017f, 0.1290f, faceZ),
@@ -326,14 +369,6 @@ namespace Realities.Unity.Duel
             // 4. Bottom hand-etched ATK: / DEF: stats plaque (or type banner)
             if (def.IsUnit)
             {
-                _atkShadow = CreateText(
-                    "AtkShadow",
-                    new Vector3(-0.049f + 0.0011f, -0.1292f - 0.0011f, faceZ + 0.0004f),
-                    "ATK: " + def.Attack,
-                    84,
-                    0.00112f,
-                    new Color(0.03f, 0.02f, 0.02f, 0.96f)
-                );
                 _atkText = CreateText(
                     "AtkText",
                     new Vector3(-0.049f, -0.1292f, faceZ),
@@ -341,14 +376,6 @@ namespace Realities.Unity.Duel
                     84,
                     0.00112f,
                     new Color(0.94f, 0.89f, 0.77f)
-                );
-                _defShadow = CreateText(
-                    "DefShadow",
-                    new Vector3(0.049f + 0.0011f, -0.1292f - 0.0011f, faceZ + 0.0004f),
-                    "DEF: " + def.Defense,
-                    84,
-                    0.00112f,
-                    new Color(0.03f, 0.02f, 0.02f, 0.96f)
                 );
                 _defText = CreateText(
                     "DefText",
@@ -422,6 +449,13 @@ namespace Realities.Unity.Duel
             mesh.alignment = TextAlignment.Center;
             mesh.fontStyle = FontStyle.Bold;
             mesh.color = color;
+            var mr = go.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
             return mesh;
         }
 

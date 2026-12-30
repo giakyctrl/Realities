@@ -17,6 +17,16 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
   - Riprogettato `ComicCardArtGenerator.cs`, `Card3DView.cs`, `BoardTile3DView.cs` (fix leak materiale su hover) e tema UI Toolkit `RealitiesHud.uss` con overlay scanline CRT e barra di disturbo analogico disattivabile (`CRT`).
   - `UrpAutoConfigurator.cs`: `renderScale = 0.68`, `msaaSampleCount = 1`, `AntialiasingMode.None` e profilo post-processing `Volume` con Bloom, Vignette, ChromaticAberration, LensDistortion, FilmGrain e SplitToning.
 
+### Performance
+- **Toaster Optimizer — pass completo P0/P1/P2 (RAM, VRAM, GC, GPU e modalità low-end):**
+  - `RealitiesAnalogHorror.shader`: parità `CBUFFER UnityPerMaterial` su tutti e 3 i pass (compatibilità SRP Batcher), `#pragma multi_compile_instancing` su tutti i pass, shader feature `_REALITIES_EMISSION_MAP` e keyword globale `REALITIES_TOASTER_MODE` (disattiva speculari `pow()`, tratteggio `fwidth()` e noise `sin()` mantenendo ramp toon, dithering Bayer, rim glow, emission e fog).
+  - `BonelliMaterialFactory.cs`: cache shader (`URP/Lit`, `URP/Unlit`), `Shader.PropertyToID` statici, disabilitazione del pass `AnalogOutline` quando `_OutlineWidth == 0`, compressione texture `Compress(false)` + `markNonReadable: true`, e cache materiali condivisi (`CardFaceCache`, `EmissiveCache`, `TranslucentStudCache`, `TileBaseCache`, `TileRimCache`, edge/stud/deck/grave/VFX).
+  - `ComicCardArtGenerator.cs` & `card_back.png`: conversione retro carta a `512×512` POT, output fronti `512×512` `RGB24` compressi e non-readable, buffer statici riusati (zero churn LOH) e campionamento `GetRawTextureData` zero-copy in `BlitBilinear`.
+  - `ProceduralMeshBuilder.cs`: `UploadMeshData(true)` sulle mesh non-statiche/non-collider/non-template e nuove mesh batchate `GetCornerStudsQuadMesh` e `GetVfxCylinderRingMesh`.
+  - `SecretHideoutBuilder.cs`: rimossa classe morta `CandleFlickerLight`, `MaterialPropertyBlock` + ID cachati su `ToyPadGlowPulse` ed `EerieEyeFlicker`, `StaticBatchingUtility.Combine` su `StaticWorldRoot`, `.sharedMaterial` ovunque, ombre disabilitate su isole lontane/micro-props/particelle e metodo runtime `SetToasterMode(bool)`.
+  - `Card3DView.cs`, `BoardTile3DView.cs`, `DuelAnimationDirector.cs`, `DuelSessionController.cs`, `DuelTable3DController.cs`: pool VFX riutilizzabili senza leak di materiali/collider, `WaitForSeconds` cachati, rimosse ombre `TextMesh` duplicate sulle carte, early-out `Update()` a posa ferma, `RefreshHighlightsIfDirty`, helper tributi DRY `EvaluateSelectedTributes` e target check zero-alloc.
+  - `DuelTableHud.cs`: stato reattivo con struct value-type (`InspectorState`, `ActionStripState`, `DockState`) e dirty-check scalari (zero allocazioni string/style a stato invariato), art inspector senza mipmap/aniso, e nuovo pulsante **`TOASTER`** nell'HUD.
+
 ### Added
 - **Combo Terreno in stile *Card Wars*** in `Realities.Core`:
   - `UniverseDefinition` e `JsonCardPackLoader` supportano `terrainName`, `terrainAttackBonus`, `terrainDefenseBonus` e `terrainDescription`.

@@ -161,6 +161,7 @@ namespace Realities.Unity.Visuals
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
             Cache[key] = mesh;
             return mesh;
         }
@@ -215,6 +216,7 @@ namespace Realities.Unity.Visuals
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
             Cache[key] = mesh;
             return mesh;
         }
@@ -270,6 +272,7 @@ namespace Realities.Unity.Visuals
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
             Cache[cacheKey] = mesh;
             return mesh;
         }
@@ -435,6 +438,7 @@ namespace Realities.Unity.Visuals
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
             Cache[key] = mesh;
             return mesh;
         }
@@ -1107,6 +1111,144 @@ namespace Realities.Unity.Visuals
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            Cache[key] = mesh;
+            return mesh;
+        }
+
+        public static Mesh GetCornerStudsQuadMesh(
+            float halfX,
+            float halfZ,
+            float studRadius,
+            float studHeight,
+            int segments = 10
+        )
+        {
+            var segs = Mathf.Max(8, segments);
+            var key =
+                "CornerStuds_"
+                + halfX.ToString("F3")
+                + "_"
+                + halfZ.ToString("F3")
+                + "_"
+                + studRadius.ToString("F3")
+                + "_"
+                + studHeight.ToString("F3")
+                + "_"
+                + segs;
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+            {
+                return cached;
+            }
+
+            var studMesh = GetCylinderDiscMesh(studRadius, studHeight, segs);
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+
+            AppendMeshTranslated(studMesh, new Vector3(-halfX, 0f, -halfZ), verts, uvs, tris);
+            AppendMeshTranslated(studMesh, new Vector3(-halfX, 0f, halfZ), verts, uvs, tris);
+            AppendMeshTranslated(studMesh, new Vector3(halfX, 0f, -halfZ), verts, uvs, tris);
+            AppendMeshTranslated(studMesh, new Vector3(halfX, 0f, halfZ), verts, uvs, tris);
+
+            var mesh = new Mesh();
+            mesh.name = key;
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
+            Cache[key] = mesh;
+            return mesh;
+        }
+
+        public static Mesh GetVfxCylinderRingMesh(int segments = 20)
+        {
+            var segs = Mathf.Max(12, segments);
+            var key = "VfxCylinder_" + segs;
+            if (Cache.TryGetValue(key, out var cached) && cached != null)
+            {
+                return cached;
+            }
+
+            const float radius = 0.5f;
+            const float hy = 1.0f;
+            var verts = new List<Vector3>((segs + 1) * 4 + 2);
+            var uvs = new List<Vector2>((segs + 1) * 4 + 2);
+            var tris = new List<int>(segs * 12);
+
+            var topCenter = verts.Count;
+            verts.Add(new Vector3(0f, hy, 0f));
+            uvs.Add(new Vector2(0.5f, 0.5f));
+            for (var i = 0; i < segs; i++)
+            {
+                var ang = (i / (float)segs) * Mathf.PI * 2f;
+                var px = Mathf.Cos(ang) * radius;
+                var pz = Mathf.Sin(ang) * radius;
+                verts.Add(new Vector3(px, hy, pz));
+                uvs.Add(new Vector2(0.5f + px, 0.5f + pz));
+            }
+
+            for (var i = 0; i < segs; i++)
+            {
+                var next = (i + 1) % segs;
+                tris.Add(topCenter);
+                tris.Add(topCenter + 1 + next);
+                tris.Add(topCenter + 1 + i);
+            }
+
+            var botCenter = verts.Count;
+            verts.Add(new Vector3(0f, -hy, 0f));
+            uvs.Add(new Vector2(0.5f, 0.5f));
+            for (var i = 0; i < segs; i++)
+            {
+                var ang = (i / (float)segs) * Mathf.PI * 2f;
+                var px = Mathf.Cos(ang) * radius;
+                var pz = Mathf.Sin(ang) * radius;
+                verts.Add(new Vector3(px, -hy, pz));
+                uvs.Add(new Vector2(0.5f + px, 0.5f - pz));
+            }
+
+            for (var i = 0; i < segs; i++)
+            {
+                var next = (i + 1) % segs;
+                tris.Add(botCenter);
+                tris.Add(botCenter + 1 + i);
+                tris.Add(botCenter + 1 + next);
+            }
+
+            var sideStart = verts.Count;
+            for (var i = 0; i <= segs; i++)
+            {
+                var u = i / (float)segs;
+                var ang = u * Mathf.PI * 2f;
+                var px = Mathf.Cos(ang) * radius;
+                var pz = Mathf.Sin(ang) * radius;
+                verts.Add(new Vector3(px, -hy, pz));
+                uvs.Add(new Vector2(u, 0f));
+                verts.Add(new Vector3(px, hy, pz));
+                uvs.Add(new Vector2(u, 1f));
+            }
+
+            for (var i = 0; i < segs; i++)
+            {
+                var idx = sideStart + i * 2;
+                tris.Add(idx);
+                tris.Add(idx + 1);
+                tris.Add(idx + 2);
+                tris.Add(idx + 1);
+                tris.Add(idx + 3);
+                tris.Add(idx + 2);
+            }
+
+            var mesh = new Mesh();
+            mesh.name = key;
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
             Cache[key] = mesh;
             return mesh;
         }

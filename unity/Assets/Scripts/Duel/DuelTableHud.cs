@@ -14,10 +14,98 @@ namespace Realities.Unity.Duel
     public sealed class DuelTableHud : MonoBehaviour
     {
         private const float StartingLifePoints = 4000f;
+        private static readonly PlayerId[] BothPlayers = { PlayerId.PlayerOne, PlayerId.PlayerTwo };
+
+        private struct InspectorState : IEquatable<InspectorState>
+        {
+            public bool HasCard;
+            public int InstanceId;
+            public string CardId;
+            public int Atk;
+            public int Def;
+            public int Weight;
+            public int Stance;
+            public bool HasFieldChar;
+            public int Gen;
+            public int ExpAtk;
+            public int ExpDef;
+            public int WeightMod;
+            public bool HasResonance;
+            public int TribCount;
+            public bool TribSatisfied;
+            public bool IsSelectedHand;
+
+            public bool Equals(InspectorState other)
+            {
+                return HasCard == other.HasCard
+                    && InstanceId == other.InstanceId
+                    && string.Equals(CardId, other.CardId, StringComparison.Ordinal)
+                    && Atk == other.Atk
+                    && Def == other.Def
+                    && Weight == other.Weight
+                    && Stance == other.Stance
+                    && HasFieldChar == other.HasFieldChar
+                    && Gen == other.Gen
+                    && ExpAtk == other.ExpAtk
+                    && ExpDef == other.ExpDef
+                    && WeightMod == other.WeightMod
+                    && HasResonance == other.HasResonance
+                    && TribCount == other.TribCount
+                    && TribSatisfied == other.TribSatisfied
+                    && IsSelectedHand == other.IsSelectedHand;
+            }
+        }
+
+        private struct ActionStripState : IEquatable<ActionStripState>
+        {
+            public int Mode; // 0=hidden, 1=battle, 2=hand, 3=field
+            public int IntA;
+            public int IntB;
+            public int IntC;
+            public int IntD;
+            public int IntE;
+            public int Flags;
+            public string CardId;
+
+            public bool Equals(ActionStripState other)
+            {
+                return Mode == other.Mode
+                    && IntA == other.IntA
+                    && IntB == other.IntB
+                    && IntC == other.IntC
+                    && IntD == other.IntD
+                    && IntE == other.IntE
+                    && Flags == other.Flags
+                    && string.Equals(CardId, other.CardId, StringComparison.Ordinal);
+            }
+        }
+
+        private struct DockState : IEquatable<DockState>
+        {
+            public bool Initialized;
+            public DuelStatus Status;
+            public bool IsMyTurn;
+            public DuelPhase Phase;
+            public bool HasReadyAttacker;
+            public bool CanEnterBattle;
+            public bool EnemyHasTank;
+
+            public bool Equals(DockState other)
+            {
+                return Initialized == other.Initialized
+                    && Status == other.Status
+                    && IsMyTurn == other.IsMyTurn
+                    && Phase == other.Phase
+                    && HasReadyAttacker == other.HasReadyAttacker
+                    && CanEnterBattle == other.CanEnterBattle
+                    && EnemyHasTank == other.EnemyHasTank;
+            }
+        }
 
         private DuelSessionController _session;
         private DuelTable3DController _table;
         private HideoutCameraAndPlayerController _cameraController;
+        private SecretHideoutBuilder _hideout;
 
         private PanelSettings _panelSettings;
 #if UNITY_6000_5_OR_NEWER
@@ -58,6 +146,7 @@ namespace Realities.Unity.Duel
         private Button _phaseMainBtn;
         private Button _phaseBattleBtn;
         private Button _phaseEndBtn;
+        private Button _toasterBtn;
 
         private Label _statusBanner;
         private Label _splashTitle;
@@ -112,6 +201,7 @@ namespace Realities.Unity.Duel
         private VisualElement _crtHumBar;
         private Texture2D _crtScanlineTex;
         private bool _showCrt = true;
+        private bool _toasterMode;
         private float _crtBarPos = -12f;
 
         // Cached reactive state
@@ -121,13 +211,40 @@ namespace Realities.Unity.Duel
         private float _displayedPlayerLp = StartingLifePoints;
         private float _displayedEnemyLp = StartingLifePoints;
         private float _splashTimer;
-        private string _lastActionSignature = string.Empty;
-        private string _lastDockSignature = string.Empty;
-        private string _lastInspectedKey = string.Empty;
+        private ActionStripState _lastActionState;
+        private DockState _lastDockState;
+        private InspectorState _lastInspectorState;
         private int _lastLogCount = -1;
         private string _lastStatusText = string.Empty;
         private int _lastRulesTabRendered = -1;
         private Texture2D _lastCardArtTex;
+
+        private int _lastShowCrt = -1;
+        private int _lastExploreNear = -1;
+        private int _lastExploreLooking = -1;
+        private bool _lastInputWarningVisible;
+        private int _lastP1Lp = -1;
+        private int _lastP1Deck = -1;
+        private int _lastP1Grave = -1;
+        private string _lastP1FieldId;
+        private int _lastP1Traps = -1;
+        private int _lastCanSummon = -1;
+        private int _lastP2Lp = -1;
+        private int _lastP2Deck = -1;
+        private int _lastP2Grave = -1;
+        private string _lastP2FieldId;
+        private int _lastP2Traps = -1;
+        private int _lastTurnNumber = -1;
+        private int _lastIsPlayerTurn = -1;
+        private int _lastPhase = -1;
+        private int _lastStatusEmpty = -1;
+        private int _lastNeedTribute = -1;
+        private float _lastDisplayedP1Pct = -1f;
+        private float _lastDisplayedP2Pct = -1f;
+        private int _lastEndgameShown = -1;
+        private int _lastEndgameWon = -1;
+        private int _lastEndgameP1Lp = -1;
+        private int _lastEndgameP2Lp = -1;
 
         public bool IsModalOpen
         {
@@ -137,13 +254,52 @@ namespace Realities.Unity.Duel
         public void Initialize(
             DuelSessionController session,
             DuelTable3DController table,
-            HideoutCameraAndPlayerController cameraController
+            HideoutCameraAndPlayerController cameraController,
+            SecretHideoutBuilder hideout = null
         )
         {
             _session = session;
             _table = table;
             _cameraController = cameraController;
+            _hideout = hideout;
             EnsurePanelMounted();
+        }
+
+        private void ResetDirtyCaches()
+        {
+            _lastActionState = default(ActionStripState);
+            _lastDockState = default(DockState);
+            _lastInspectorState = default(InspectorState);
+            _lastStatusText = string.Empty;
+            _lastLogCount = -1;
+            _lastRulesTabRendered = -1;
+            _lastCardArtTex = null;
+            _lastShowCrt = -1;
+            _lastExploreNear = -1;
+            _lastExploreLooking = -1;
+            _lastInputWarningVisible = false;
+            _lastP1Lp = -1;
+            _lastP1Deck = -1;
+            _lastP1Grave = -1;
+            _lastP1FieldId = null;
+            _lastP1Traps = -1;
+            _lastCanSummon = -1;
+            _lastP2Lp = -1;
+            _lastP2Deck = -1;
+            _lastP2Grave = -1;
+            _lastP2FieldId = null;
+            _lastP2Traps = -1;
+            _lastTurnNumber = -1;
+            _lastIsPlayerTurn = -1;
+            _lastPhase = -1;
+            _lastStatusEmpty = -1;
+            _lastNeedTribute = -1;
+            _lastDisplayedP1Pct = -1f;
+            _lastDisplayedP2Pct = -1f;
+            _lastEndgameShown = -1;
+            _lastEndgameWon = -1;
+            _lastEndgameP1Lp = -1;
+            _lastEndgameP2Lp = -1;
         }
 
         public bool IsPointerOverUi(Vector2 screenPosBottomLeft)
@@ -320,8 +476,14 @@ namespace Realities.Unity.Duel
                 return;
             }
 
-            _crtOverlay.style.display = _showCrt ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!_showCrt || _crtHumBar == null)
+            var crtInt = _showCrt ? 1 : 0;
+            if (crtInt != _lastShowCrt)
+            {
+                _lastShowCrt = crtInt;
+                _crtOverlay.style.display = _showCrt ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            if (!_showCrt || _toasterMode || _crtHumBar == null)
             {
                 return;
             }
@@ -354,15 +516,27 @@ namespace Realities.Unity.Duel
 
         private void UpdateInputWarning()
         {
-            _inputWarningWrap.style.display = RealitiesInput.IsInputBackendMismatchDetected
-                ? DisplayStyle.Flex
-                : DisplayStyle.None;
+            var mismatch = RealitiesInput.IsInputBackendMismatchDetected;
+            if (mismatch != _lastInputWarningVisible)
+            {
+                _lastInputWarningVisible = mismatch;
+                _inputWarningWrap.style.display = mismatch ? DisplayStyle.Flex : DisplayStyle.None;
+            }
         }
 
         private void UpdateExplorationHud()
         {
             var near = _cameraController.IsNearTable;
             var looking = _cameraController.IsLookingAtTable;
+            var nearInt = near ? 1 : 0;
+            var lookInt = looking ? 1 : 0;
+            if (nearInt == _lastExploreNear && lookInt == _lastExploreLooking)
+            {
+                return;
+            }
+
+            _lastExploreNear = nearInt;
+            _lastExploreLooking = lookInt;
             _reticle.EnableInClassList("reticle--active", looking || near);
             _exploreHint.text = near
                 ? "WASD Cammina · Mouse Guarda (o Tasto Destro) · [E] Siediti · [Tab] Torna al Tavolo · [H] Regole"
@@ -377,58 +551,155 @@ namespace Realities.Unity.Duel
             var p2 = engine.GetBoard(PlayerId.PlayerTwo);
 
             var maxLp = Mathf.Max(StartingLifePoints, engine.Rules.StartingLifePoints);
-            _displayedPlayerLp = Mathf.Lerp(
-                _displayedPlayerLp,
-                p1.LifePoints,
-                Time.deltaTime * 10f
-            );
-            _displayedEnemyLp = Mathf.Lerp(_displayedEnemyLp, p2.LifePoints, Time.deltaTime * 10f);
+            if (Mathf.Abs(_displayedPlayerLp - p1.LifePoints) > 0.5f)
+            {
+                _displayedPlayerLp = Mathf.Lerp(
+                    _displayedPlayerLp,
+                    p1.LifePoints,
+                    Time.deltaTime * 10f
+                );
+            }
+            else
+            {
+                _displayedPlayerLp = p1.LifePoints;
+            }
+
+            if (Mathf.Abs(_displayedEnemyLp - p2.LifePoints) > 0.5f)
+            {
+                _displayedEnemyLp = Mathf.Lerp(
+                    _displayedEnemyLp,
+                    p2.LifePoints,
+                    Time.deltaTime * 10f
+                );
+            }
+            else
+            {
+                _displayedEnemyLp = p2.LifePoints;
+            }
 
             var p1Pct = Mathf.Clamp01(_displayedPlayerLp / maxLp) * 100f;
             var p2Pct = Mathf.Clamp01(_displayedEnemyLp / maxLp) * 100f;
 
-            _playerLpLabel.text = p1.LifePoints + " LP";
-            _playerLpLabel.EnableInClassList("lp-readout--danger", p1.LifePoints <= 1000);
-            _playerLpFill.style.width = new Length(p1Pct, LengthUnit.Percent);
-            _playerLpFill.EnableInClassList("lp-bar-fill--low", p1.LifePoints <= 1200);
-            _playerDeckPill.text = "MAZZO " + p1.Deck.Count;
-            _playerGravePill.text = "SCARTI " + p1.Graveyard.Count;
-            _playerFieldPill.text =
-                p1.FieldCard != null
-                    ? "CAMPO: " + Shorten(p1.FieldCard.Definition.Name, 12)
-                    : "CAMPO —";
-            _playerTrapPill.text = "TRAP " + CountSetTraps(p1);
+            if (p1.LifePoints != _lastP1Lp)
+            {
+                _lastP1Lp = p1.LifePoints;
+                _playerLpLabel.text = p1.LifePoints + " LP";
+                _playerLpLabel.EnableInClassList("lp-readout--danger", p1.LifePoints <= 1000);
+                _playerLpFill.EnableInClassList("lp-bar-fill--low", p1.LifePoints <= 1200);
+            }
+
+            if (Mathf.Abs(p1Pct - _lastDisplayedP1Pct) > 0.05f)
+            {
+                _lastDisplayedP1Pct = p1Pct;
+                _playerLpFill.style.width = new Length(p1Pct, LengthUnit.Percent);
+            }
+
+            if (p1.Deck.Count != _lastP1Deck)
+            {
+                _lastP1Deck = p1.Deck.Count;
+                _playerDeckPill.text = "MAZZO " + p1.Deck.Count;
+            }
+
+            if (p1.Graveyard.Count != _lastP1Grave)
+            {
+                _lastP1Grave = p1.Graveyard.Count;
+                _playerGravePill.text = "SCARTI " + p1.Graveyard.Count;
+            }
+
+            var p1FieldId = p1.FieldCard != null ? p1.FieldCard.Definition.Id : string.Empty;
+            if (!string.Equals(p1FieldId, _lastP1FieldId, StringComparison.Ordinal))
+            {
+                _lastP1FieldId = p1FieldId;
+                _playerFieldPill.text =
+                    p1.FieldCard != null
+                        ? "CAMPO: " + Shorten(p1.FieldCard.Definition.Name, 12)
+                        : "CAMPO —";
+            }
+
+            var p1Traps = CountSetTraps(p1);
+            if (p1Traps != _lastP1Traps)
+            {
+                _lastP1Traps = p1Traps;
+                _playerTrapPill.text = "TRAP " + p1Traps;
+            }
 
             var canSummonNow =
                 engine.Status == DuelStatus.InProgress
                 && engine.ActivePlayer == PlayerId.PlayerOne
                 && p1.NormalSummonsUsedThisTurn < engine.Rules.NormalSummonsPerTurn;
-            _playerSummonPill.text = canSummonNow ? "EVOC. OK" : "USATA";
-            _playerSummonPill.EnableInClassList("meta-pill--ready", canSummonNow);
-            _playerSummonPill.EnableInClassList("meta-pill--used", !canSummonNow);
+            var canSummonInt = canSummonNow ? 1 : 0;
+            if (canSummonInt != _lastCanSummon)
+            {
+                _lastCanSummon = canSummonInt;
+                _playerSummonPill.text = canSummonNow ? "EVOC. OK" : "USATA";
+                _playerSummonPill.EnableInClassList("meta-pill--ready", canSummonNow);
+                _playerSummonPill.EnableInClassList("meta-pill--used", !canSummonNow);
+            }
 
-            _enemyLpLabel.text = p2.LifePoints + " LP";
-            _enemyLpLabel.EnableInClassList("lp-readout--danger", p2.LifePoints <= 1000);
-            _enemyLpFill.style.width = new Length(p2Pct, LengthUnit.Percent);
-            _enemyLpFill.EnableInClassList("lp-bar-fill--low", p2.LifePoints <= 1200);
-            _enemyDeckPill.text = "MAZZO " + p2.Deck.Count;
-            _enemyGravePill.text = "SCARTI " + p2.Graveyard.Count;
-            _enemyFieldPill.text =
-                p2.FieldCard != null
-                    ? "CAMPO: " + Shorten(p2.FieldCard.Definition.Name, 12)
-                    : "CAMPO —";
-            _enemyTrapPill.text = "TRAP " + CountSetTraps(p2);
+            if (p2.LifePoints != _lastP2Lp)
+            {
+                _lastP2Lp = p2.LifePoints;
+                _enemyLpLabel.text = p2.LifePoints + " LP";
+                _enemyLpLabel.EnableInClassList("lp-readout--danger", p2.LifePoints <= 1000);
+                _enemyLpFill.EnableInClassList("lp-bar-fill--low", p2.LifePoints <= 1200);
+            }
+
+            if (Mathf.Abs(p2Pct - _lastDisplayedP2Pct) > 0.05f)
+            {
+                _lastDisplayedP2Pct = p2Pct;
+                _enemyLpFill.style.width = new Length(p2Pct, LengthUnit.Percent);
+            }
+
+            if (p2.Deck.Count != _lastP2Deck)
+            {
+                _lastP2Deck = p2.Deck.Count;
+                _enemyDeckPill.text = "MAZZO " + p2.Deck.Count;
+            }
+
+            if (p2.Graveyard.Count != _lastP2Grave)
+            {
+                _lastP2Grave = p2.Graveyard.Count;
+                _enemyGravePill.text = "SCARTI " + p2.Graveyard.Count;
+            }
+
+            var p2FieldId = p2.FieldCard != null ? p2.FieldCard.Definition.Id : string.Empty;
+            if (!string.Equals(p2FieldId, _lastP2FieldId, StringComparison.Ordinal))
+            {
+                _lastP2FieldId = p2FieldId;
+                _enemyFieldPill.text =
+                    p2.FieldCard != null
+                        ? "CAMPO: " + Shorten(p2.FieldCard.Definition.Name, 12)
+                        : "CAMPO —";
+            }
+
+            var p2Traps = CountSetTraps(p2);
+            if (p2Traps != _lastP2Traps)
+            {
+                _lastP2Traps = p2Traps;
+                _enemyTrapPill.text = "TRAP " + p2Traps;
+            }
 
             var isPlayerTurn =
                 engine.ActivePlayer == PlayerId.PlayerOne && !_session.IsAiTurnRunning;
-            _turnBadge.text =
-                "TURNO " + engine.TurnNumber + (isPlayerTurn ? " · TUO TURNO" : " · TURNO AI");
-            _turnBadge.EnableInClassList("turn-badge--ai", !isPlayerTurn);
+            var isPlayerTurnInt = isPlayerTurn ? 1 : 0;
+            if (engine.TurnNumber != _lastTurnNumber || isPlayerTurnInt != _lastIsPlayerTurn)
+            {
+                _lastTurnNumber = engine.TurnNumber;
+                _lastIsPlayerTurn = isPlayerTurnInt;
+                _turnBadge.text =
+                    "TURNO " + engine.TurnNumber + (isPlayerTurn ? " · TUO TURNO" : " · TURNO AI");
+                _turnBadge.EnableInClassList("turn-badge--ai", !isPlayerTurn);
+            }
 
-            UpdatePhaseStepStyle(_phaseDrawBtn, DuelPhase.Draw, engine.CurrentPhase);
-            UpdatePhaseStepStyle(_phaseMainBtn, DuelPhase.Main, engine.CurrentPhase);
-            UpdatePhaseStepStyle(_phaseBattleBtn, DuelPhase.Battle, engine.CurrentPhase);
-            UpdatePhaseStepStyle(_phaseEndBtn, DuelPhase.End, engine.CurrentPhase);
+            var phaseInt = (int)engine.CurrentPhase;
+            if (phaseInt != _lastPhase)
+            {
+                _lastPhase = phaseInt;
+                UpdatePhaseStepStyle(_phaseDrawBtn, DuelPhase.Draw, engine.CurrentPhase);
+                UpdatePhaseStepStyle(_phaseMainBtn, DuelPhase.Main, engine.CurrentPhase);
+                UpdatePhaseStepStyle(_phaseBattleBtn, DuelPhase.Battle, engine.CurrentPhase);
+                UpdatePhaseStepStyle(_phaseEndBtn, DuelPhase.End, engine.CurrentPhase);
+            }
 
             var statusText = _session.LastStatusMessage ?? string.Empty;
             if (statusText != _lastStatusText)
@@ -437,16 +708,29 @@ namespace Realities.Unity.Duel
                 _statusBanner.text = statusText;
             }
 
-            _statusBanner.style.display = string.IsNullOrEmpty(statusText)
-                ? DisplayStyle.None
-                : DisplayStyle.Flex;
+            var statusEmptyInt = string.IsNullOrEmpty(statusText) ? 1 : 0;
+            if (statusEmptyInt != _lastStatusEmpty)
+            {
+                _lastStatusEmpty = statusEmptyInt;
+                _statusBanner.style.display =
+                    statusEmptyInt == 1 ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
             var needTribute =
                 _table != null
                 && _table.SelectedHandCard != null
                 && _table.SelectedHandCard.Definition.IsUnit
                 && !IsTributeSatisfiedForInspector(engine, p1, _table.SelectedHandCard.Definition);
-            _statusBanner.EnableInClassList("status-banner--ai", !isPlayerTurn);
-            _statusBanner.EnableInClassList("status-banner--tribute", isPlayerTurn && needTribute);
+            var needTributeInt = (isPlayerTurn && needTribute) ? 1 : 0;
+            if (needTributeInt != _lastNeedTribute || isPlayerTurnInt != _lastIsPlayerTurn)
+            {
+                _lastNeedTribute = needTributeInt;
+                _statusBanner.EnableInClassList("status-banner--ai", !isPlayerTurn);
+                _statusBanner.EnableInClassList(
+                    "status-banner--tribute",
+                    isPlayerTurn && needTribute
+                );
+            }
 
             UpdateCardInspector(engine, p1);
             UpdateActionStrip(engine, p1, p2);
@@ -459,15 +743,32 @@ namespace Realities.Unity.Duel
             }
 
             var isFinished = engine.Status == DuelStatus.Finished;
-            _endgameBackdrop.style.display = isFinished ? DisplayStyle.Flex : DisplayStyle.None;
+            var endgameShownInt = isFinished ? 1 : 0;
+            if (endgameShownInt != _lastEndgameShown)
+            {
+                _lastEndgameShown = endgameShownInt;
+                _endgameBackdrop.style.display = isFinished ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
             if (isFinished)
             {
                 var won = engine.Winner == PlayerId.PlayerOne;
-                _endgameTitle.text = won ? "VITTORIA!" : "SCONFITTA";
-                _endgameTitle.EnableInClassList("endgame-title--defeat", !won);
-                _endgameReason.text = _session.FormatDuelEnded();
-                _endgameScore.text =
-                    "TU " + p1.LifePoints + " LP   —   AI " + p2.LifePoints + " LP";
+                var wonInt = won ? 1 : 0;
+                if (
+                    wonInt != _lastEndgameWon
+                    || p1.LifePoints != _lastEndgameP1Lp
+                    || p2.LifePoints != _lastEndgameP2Lp
+                )
+                {
+                    _lastEndgameWon = wonInt;
+                    _lastEndgameP1Lp = p1.LifePoints;
+                    _lastEndgameP2Lp = p2.LifePoints;
+                    _endgameTitle.text = won ? "VITTORIA!" : "SCONFITTA";
+                    _endgameTitle.EnableInClassList("endgame-title--defeat", !won);
+                    _endgameReason.text = _session.FormatDuelEnded();
+                    _endgameScore.text =
+                        "TU " + p1.LifePoints + " LP   —   AI " + p2.LifePoints + " LP";
+                }
             }
         }
 
@@ -492,40 +793,7 @@ namespace Realities.Unity.Duel
         )
         {
             var req = engine.Rules.GetRequiredTributes(def);
-            if (req <= 0)
-            {
-                return true;
-            }
-
-            var val = 0;
-            var act = 0;
-            var bVal = 0;
-            for (var i = 0; i < _table.SelectedTributes.Count; i++)
-            {
-                var slot = _table.SelectedTributes[i];
-                var u = p1.GetCharacter(slot);
-                if (u == null)
-                {
-                    continue;
-                }
-
-                val += u.EffectiveTributeValue;
-                if (slot.IsActive)
-                {
-                    act++;
-                }
-                else
-                {
-                    bVal += u.EffectiveTributeValue;
-                }
-            }
-
-            if (req == 4)
-            {
-                return act >= engine.Rules.ActiveZoneCount && bVal >= 2;
-            }
-
-            return val >= req;
+            return _table.EvaluateSelectedTributes(p1, req, out _, out _, out _);
         }
 
         private static void UpdatePhaseStepStyle(Button btn, DuelPhase step, DuelPhase current)
@@ -538,19 +806,26 @@ namespace Realities.Unity.Duel
         {
             if (_table == null)
             {
-                _inspectorPanel.style.display = DisplayStyle.None;
+                if (_lastInspectorState.HasCard)
+                {
+                    _inspectorPanel.style.display = DisplayStyle.None;
+                    _lastInspectorState = default(InspectorState);
+                }
+
                 return;
             }
 
             var inspected = GetInspectedCard(engine, p1, out var fieldChar);
             if (inspected == null)
             {
-                _inspectorPanel.style.display = DisplayStyle.None;
-                _lastInspectedKey = string.Empty;
+                if (_lastInspectorState.HasCard)
+                {
+                    _inspectorPanel.style.display = DisplayStyle.None;
+                    _lastInspectorState = default(InspectorState);
+                }
+
                 return;
             }
-
-            _inspectorPanel.style.display = DisplayStyle.Flex;
 
             var def = inspected.Definition;
             var req = engine.Rules.GetRequiredTributes(def);
@@ -560,38 +835,48 @@ namespace Realities.Unity.Duel
             var atk = fieldChar != null ? fieldChar.CurrentAttack : def.Attack;
             var defStat = fieldChar != null ? fieldChar.CurrentDefense : def.Defense;
             var weight = fieldChar != null ? fieldChar.CurrentWeight : def.Weight;
-            var stance = fieldChar != null ? fieldChar.Position.ToString() : "NONE";
+            var stance = fieldChar != null ? (int)fieldChar.Position : -1;
             var gen = fieldChar != null ? fieldChar.TotalGenericBonus : 0;
             var expAtk = fieldChar != null ? fieldChar.TotalExplicitAttackBonus : 0;
             var expDef = fieldChar != null ? fieldChar.TotalExplicitDefenseBonus : 0;
+            var weightMod = fieldChar != null ? fieldChar.TotalWeightModifier : 0;
+            var hasResonance = fieldChar != null && fieldChar.HasTerrainResonance;
             var tribCount = isSelectedHand ? _table.SelectedTributes.Count : -1;
+            var tribSatisfied =
+                isSelectedHand
+                && (!def.IsUnit || _table.EvaluateSelectedTributes(p1, req, out _, out _, out _));
 
-            var key =
-                inspected.InstanceId
-                + "|"
-                + def.Id
-                + "|"
-                + atk
-                + "|"
-                + defStat
-                + "|"
-                + weight
-                + "|"
-                + stance
-                + "|"
-                + gen
-                + "|"
-                + expAtk
-                + "|"
-                + expDef
-                + "|"
-                + tribCount;
-            if (key == _lastInspectedKey)
+            var nextState = new InspectorState
+            {
+                HasCard = true,
+                InstanceId = inspected.InstanceId,
+                CardId = def.Id,
+                Atk = atk,
+                Def = defStat,
+                Weight = weight,
+                Stance = stance,
+                HasFieldChar = fieldChar != null,
+                Gen = gen,
+                ExpAtk = expAtk,
+                ExpDef = expDef,
+                WeightMod = weightMod,
+                HasResonance = hasResonance,
+                TribCount = tribCount,
+                TribSatisfied = tribSatisfied,
+                IsSelectedHand = isSelectedHand,
+            };
+
+            if (nextState.Equals(_lastInspectorState))
             {
                 return;
             }
 
-            _lastInspectedKey = key;
+            if (!_lastInspectorState.HasCard)
+            {
+                _inspectorPanel.style.display = DisplayStyle.Flex;
+            }
+
+            _lastInspectorState = nextState;
 
             var typeColor = ComicCardArtGenerator.GetCardTypeColor(def.CardType, def.UniverseId);
             _inspectorPanel.style.borderTopColor = typeColor;
@@ -826,6 +1111,9 @@ namespace Realities.Unity.Duel
             var raw = BonelliMaterialFactory.LoadStreamingTexture(
                 "CardArt/" + def.Id + ".png",
                 false,
+                false,
+                true,
+                0,
                 true
             );
             if (raw != null)
@@ -837,6 +1125,15 @@ namespace Realities.Unity.Duel
             return ComicCardArtGenerator.GetFrontTexture(def, req);
         }
 
+        private void HideActionStrip()
+        {
+            if (_lastActionState.Mode != 0)
+            {
+                _actionStripWrap.style.display = DisplayStyle.None;
+                _lastActionState = default(ActionStripState);
+            }
+        }
+
         private void UpdateActionStrip(DuelEngine engine, PlayerBoard p1, PlayerBoard p2)
         {
             if (
@@ -846,8 +1143,7 @@ namespace Realities.Unity.Duel
                 || _session.IsAiTurnRunning
             )
             {
-                _actionStripWrap.style.display = DisplayStyle.None;
-                _lastActionSignature = string.Empty;
+                HideActionStrip();
                 return;
             }
 
@@ -861,22 +1157,40 @@ namespace Realities.Unity.Duel
                         ? p2.GetCharacter(_table.HoveredTile.Slot)
                         : null;
                 var selIdx = _table.SelectedAttackerActiveIndex;
-                var sig =
-                    "BATTLE|"
-                    + selIdx
-                    + "|"
-                    + (
-                        hoverEnemy != null
-                            ? hoverEnemy.Card.InstanceId + ":" + hoverEnemy.CurrentWeight
-                            : "none"
-                    );
-                _actionStripWrap.style.display = DisplayStyle.Flex;
-                if (sig == _lastActionSignature)
+                var readyMask = 0;
+                for (var a = 0; a < p1.ActiveZones.Count; a++)
+                {
+                    var u = p1.ActiveZones[a];
+                    if (
+                        u != null
+                        && u.Position != BattlePosition.FaceDownDefense
+                        && !u.HasAttackedThisTurn
+                    )
+                    {
+                        readyMask |= 1 << a;
+                    }
+                }
+
+                var battleState = new ActionStripState
+                {
+                    Mode = 1,
+                    IntA = selIdx,
+                    IntB = hoverEnemy != null ? hoverEnemy.Card.InstanceId : -1,
+                    IntC = hoverEnemy != null ? hoverEnemy.CurrentWeight : -1,
+                    IntD = readyMask,
+                    Flags = hoverEnemy != null ? 1 : 0,
+                };
+                if (_lastActionState.Mode == 0)
+                {
+                    _actionStripWrap.style.display = DisplayStyle.Flex;
+                }
+
+                if (battleState.Equals(_lastActionState))
                 {
                     return;
                 }
 
-                _lastActionSignature = sig;
+                _lastActionState = battleState;
                 _actionStrip.Clear();
                 _actionStrip.Add(MakeLabel("ATTACCO:", "action-strip-title"));
 
@@ -944,8 +1258,7 @@ namespace Realities.Unity.Duel
 
             if (engine.CurrentPhase != DuelPhase.Main)
             {
-                _actionStripWrap.style.display = DisplayStyle.None;
-                _lastActionSignature = string.Empty;
+                HideActionStrip();
                 return;
             }
 
@@ -953,49 +1266,30 @@ namespace Realities.Unity.Duel
             {
                 var handDef = _table.SelectedHandCard.Definition;
                 var req = engine.Rules.GetRequiredTributes(handDef);
-                var val = 0;
-                var act = 0;
-                var bVal = 0;
-                for (var i = 0; i < _table.SelectedTributes.Count; i++)
-                {
-                    var slot = _table.SelectedTributes[i];
-                    var unit = p1.GetCharacter(slot);
-                    if (unit == null)
-                    {
-                        continue;
-                    }
+                _table.EvaluateSelectedTributes(p1, req, out var val, out var act, out var bVal);
 
-                    val += unit.EffectiveTributeValue;
-                    if (slot.IsActive)
-                    {
-                        act++;
-                    }
-                    else
-                    {
-                        bVal += unit.EffectiveTributeValue;
-                    }
+                var handState = new ActionStripState
+                {
+                    Mode = 2,
+                    IntA = _table.SelectedHandCard.InstanceId,
+                    IntB = (int)_table.SummonPosition,
+                    IntC = val,
+                    IntD = act,
+                    IntE = bVal,
+                    Flags = req,
+                    CardId = handDef.Id,
+                };
+                if (_lastActionState.Mode == 0)
+                {
+                    _actionStripWrap.style.display = DisplayStyle.Flex;
                 }
 
-                var sig =
-                    "HAND|"
-                    + _table.SelectedHandCard.InstanceId
-                    + "|"
-                    + _table.SummonPosition
-                    + "|"
-                    + val
-                    + "|"
-                    + act
-                    + "|"
-                    + bVal
-                    + "|"
-                    + req;
-                _actionStripWrap.style.display = DisplayStyle.Flex;
-                if (sig == _lastActionSignature)
+                if (handState.Equals(_lastActionState))
                 {
                     return;
                 }
 
-                _lastActionSignature = sig;
+                _lastActionState = handState;
                 _actionStrip.Clear();
                 _actionStrip.Add(MakeLabel(handDef.Name, "action-strip-title"));
 
@@ -1049,16 +1343,14 @@ namespace Realities.Unity.Duel
             var actionSlot = _table.SelectedFieldSlot ?? FindFirstTransformableSlot(p1);
             if (!actionSlot.HasValue)
             {
-                _actionStripWrap.style.display = DisplayStyle.None;
-                _lastActionSignature = string.Empty;
+                HideActionStrip();
                 return;
             }
 
             var fc = p1.GetCharacter(actionSlot.Value);
             if (fc == null)
             {
-                _actionStripWrap.style.display = DisplayStyle.None;
-                _lastActionSignature = string.Empty;
+                HideActionStrip();
                 return;
             }
 
@@ -1072,29 +1364,33 @@ namespace Realities.Unity.Duel
                 && p1.FindFirstEmptyActiveIndex() < 0
                 && p1.SwitchesUsedThisTurn < engine.Rules.SwitchesPerTurn;
             var canFlipPos = fc.SummonedTurn < engine.TurnNumber && !fc.HasChangedPositionThisTurn;
-            var fieldSig =
-                "FIELD|"
-                + actionSlot.Value
-                + "|"
-                + fc.Card.Definition.Id
-                + "|"
-                + canTransform
-                + "|"
-                + canPromote
-                + "|"
-                + canSwitch
-                + "|"
-                + canFlipPos
-                + "|"
-                + _table.SelectedFieldSlot.HasValue;
+            var flags =
+                (canTransform ? 1 : 0)
+                | (canPromote ? 2 : 0)
+                | (canSwitch ? 4 : 0)
+                | (canFlipPos ? 8 : 0)
+                | (_table.SelectedFieldSlot.HasValue ? 16 : 0);
+            var fieldState = new ActionStripState
+            {
+                Mode = 3,
+                IntA = actionSlot.Value.IsActive ? 1 : 0,
+                IntB = actionSlot.Value.Index,
+                IntC = (int)fc.Position,
+                Flags = flags,
+                CardId = fc.Card.Definition.Id,
+            };
 
-            _actionStripWrap.style.display = DisplayStyle.Flex;
-            if (fieldSig == _lastActionSignature)
+            if (_lastActionState.Mode == 0)
+            {
+                _actionStripWrap.style.display = DisplayStyle.Flex;
+            }
+
+            if (fieldState.Equals(_lastActionState))
             {
                 return;
             }
 
-            _lastActionSignature = fieldSig;
+            _lastActionState = fieldState;
             _actionStrip.Clear();
             _actionStrip.Add(MakeLabel(fc.Card.Definition.Name, "action-strip-title"));
 
@@ -1230,24 +1526,22 @@ namespace Realities.Unity.Duel
             }
 
             var canEnterBattle = !(engine.TurnNumber == 1 && engine.Rules.FirstPlayerSkipsBattle);
-            var sig =
-                engine.Status
-                + "|"
-                + isMyTurn
-                + "|"
-                + engine.CurrentPhase
-                + "|"
-                + hasReadyAttacker
-                + "|"
-                + canEnterBattle
-                + "|"
-                + p2.HasActiveTank();
-            if (sig == _lastDockSignature)
+            var nextState = new DockState
+            {
+                Initialized = true,
+                Status = engine.Status,
+                IsMyTurn = isMyTurn,
+                Phase = engine.CurrentPhase,
+                HasReadyAttacker = hasReadyAttacker,
+                CanEnterBattle = canEnterBattle,
+                EnemyHasTank = p2.HasActiveTank(),
+            };
+            if (nextState.Equals(_lastDockState))
             {
                 return;
             }
 
-            _lastDockSignature = sig;
+            _lastDockState = nextState;
             _bottomDockCenter.Clear();
 
             if (engine.Status == DuelStatus.Finished)
@@ -1432,12 +1726,7 @@ namespace Realities.Unity.Duel
             BuildEndgameOverlay(_root);
             BuildCrtOverlay(_root);
 
-            _lastActionSignature = string.Empty;
-            _lastDockSignature = string.Empty;
-            _lastInspectedKey = string.Empty;
-            _lastStatusText = string.Empty;
-            _lastLogCount = -1;
-            _lastRulesTabRendered = -1;
+            ResetDirtyCaches();
         }
 
         private void BuildTopBar(VisualElement parent)
@@ -1577,6 +1866,28 @@ namespace Realities.Unity.Duel
                     }
                 )
             );
+            _toasterBtn = MakeButton(
+                _toasterMode ? "TOASTER ON" : "TOASTER",
+                _toasterMode
+                    ? "bonelli-btn bonelli-btn--small bonelli-btn--gold"
+                    : "bonelli-btn bonelli-btn--small bonelli-btn--slate",
+                delegate
+                {
+                    _toasterMode = !_toasterMode;
+                    if (_hideout != null)
+                    {
+                        _hideout.SetToasterMode(_toasterMode);
+                    }
+
+                    if (_toasterBtn != null)
+                    {
+                        _toasterBtn.text = _toasterMode ? "TOASTER ON" : "TOASTER";
+                        _toasterBtn.EnableInClassList("bonelli-btn--gold", _toasterMode);
+                        _toasterBtn.EnableInClassList("bonelli-btn--slate", !_toasterMode);
+                    }
+                }
+            );
+            utilRow.Add(_toasterBtn);
             utilRow.Add(
                 MakeButton(
                     "REGOLE [H]",
@@ -2086,10 +2397,9 @@ namespace Realities.Unity.Duel
 
         private static FieldCharacter FindFieldCharacter(DuelEngine engine, int instanceId)
         {
-            PlayerId[] players = { PlayerId.PlayerOne, PlayerId.PlayerTwo };
-            for (var p = 0; p < players.Length; p++)
+            for (var p = 0; p < BothPlayers.Length; p++)
             {
-                var board = engine.GetBoard(players[p]);
+                var board = engine.GetBoard(BothPlayers[p]);
                 for (var a = 0; a < board.ActiveZones.Count; a++)
                 {
                     var ac = board.ActiveZones[a];
