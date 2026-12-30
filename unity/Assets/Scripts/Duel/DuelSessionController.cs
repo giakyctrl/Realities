@@ -14,6 +14,7 @@ namespace Realities.Unity.Duel
     public sealed class DuelSessionController : MonoBehaviour
     {
         private const int MaxLogEntries = 80;
+        private static readonly WaitForSeconds AiTurnDelay = new WaitForSeconds(0.42f);
         private readonly List<string> _recentLog = new List<string>();
         private int _seedCounter = 1;
         private bool _aiTurnRunning;
@@ -337,7 +338,7 @@ namespace Realities.Unity.Duel
             _aiTurnRunning = true;
             LastStatusMessage = "Turno dell'Avversario AI...";
             AddLog("--- Turno dell'Avversario AI ---");
-            yield return new WaitForSeconds(0.42f);
+            yield return AiTurnDelay;
 
             if (Engine != null && Engine.Status == DuelStatus.InProgress)
             {

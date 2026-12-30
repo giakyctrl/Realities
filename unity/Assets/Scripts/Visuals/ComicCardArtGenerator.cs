@@ -16,10 +16,34 @@ namespace Realities.Unity.Visuals
     {
         private const int Width = 512;
         private const int Height = 716;
+        private const int TexWidth = 512;
+        private const int TexHeight = 512;
 
         private static Texture2D _cardBack = null;
+        private static Color32[] _workBuffer = null;
+        private static Color32[] _potBuffer = null;
         private static readonly Dictionary<string, Texture2D> FrontCache =
             new Dictionary<string, Texture2D>();
+
+        private static Color32[] GetWorkBuffer()
+        {
+            if (_workBuffer == null || _workBuffer.Length != Width * Height)
+            {
+                _workBuffer = new Color32[Width * Height];
+            }
+
+            return _workBuffer;
+        }
+
+        private static Color32[] GetPotBuffer()
+        {
+            if (_potBuffer == null || _potBuffer.Length != TexWidth * TexHeight)
+            {
+                _potBuffer = new Color32[TexWidth * TexHeight];
+            }
+
+            return _potBuffer;
+        }
 
         public static Color GetCardTypeColor(CardType cardType, string universeId)
         {
@@ -58,6 +82,9 @@ namespace Realities.Unity.Visuals
             var loaded = BonelliMaterialFactory.LoadStreamingTexture(
                 "CardArt/card_back.png",
                 false,
+                true,
+                true,
+                4,
                 true
             );
             if (loaded != null)
@@ -68,7 +95,7 @@ namespace Realities.Unity.Visuals
 
             // Dark distressed woodcut Toy Pad fallback if card_back.png is missing.
             var tex = CreateTexture();
-            var pixels = new Color32[Width * Height];
+            var pixels = GetWorkBuffer();
             var bg = new Color(0.11f, 0.09f, 0.08f);
             var ink = new Color(0.02f, 0.02f, 0.02f);
             var bone = new Color(0.76f, 0.68f, 0.54f);
@@ -96,8 +123,7 @@ namespace Realities.Unity.Visuals
             DrawTriangleOutline(pixels, cx - 72f, cy - 114f, 20f, 3f, cyan);
             DrawTriangleOutline(pixels, cx + 72f, cy - 114f, 20f, 3f, amber);
 
-            tex.SetPixels32(pixels);
-            tex.Apply(true, false);
+            UploadPotTexture(tex, pixels);
             _cardBack = tex;
             return _cardBack;
         }
@@ -116,7 +142,7 @@ namespace Realities.Unity.Visuals
             }
 
             var tex = CreateTexture();
-            var pixels = new Color32[Width * Height];
+            var pixels = GetWorkBuffer();
             var seed = ComputeDeterministicSeed(card.Id);
             var paper = new Color(0.76f, 0.67f, 0.52f);
             var paperLight = new Color(0.82f, 0.74f, 0.59f);
@@ -192,6 +218,9 @@ namespace Realities.Unity.Visuals
             var artTex = BonelliMaterialFactory.LoadStreamingTexture(
                 "CardArt/" + card.Id + ".png",
                 false,
+                false,
+                false,
+                0,
                 false
             );
             if (artTex != null)
@@ -270,8 +299,7 @@ namespace Realities.Unity.Visuals
                 DrawTriangleOutline(pixels, 458f, 55f, 10f, 2f, universeAccent);
             }
 
-            tex.SetPixels32(pixels);
-            tex.Apply(true, false);
+            UploadPotTexture(tex, pixels);
             FrontCache[cacheKey] = tex;
             return tex;
         }
@@ -589,51 +617,178 @@ namespace Realities.Unity.Visuals
         {
             var sw = src.width;
             var sh = src.height;
-            var srcPixels = src.GetPixels32();
+            var invDstW = 1f / Mathf.Max(1, dstW - 1);
+            var invDstH = 1f / Mathf.Max(1, dstH - 1);
 
+            if (src.format == TextureFormat.RGBA32)
+            {
+                var raw = src.GetRawTextureData<Color32>();
+                for (var y = 0; y < dstH; y++)
+                {
+                    var v = (y * invDstH) * (sh - 1);
+                    var y0 = Mathf.FloorToInt(v);
+                    var y1 = Mathf.Min(sh - 1, y0 + 1);
+                    var fy = v - y0;
+                    var row0 = y0 * sw;
+                    var row1 = y1 * sw;
+                    var dstRow = (dstY + y) * Width + dstX;
+
+                    for (var x = 0; x < dstW; x++)
+                    {
+                        var u = (x * invDstW) * (sw - 1);
+                        var x0 = Mathf.FloorToInt(u);
+                        var x1 = Mathf.Min(sw - 1, x0 + 1);
+                        var fx = u - x0;
+
+                        dst[dstRow + x] = BilinearColor32(
+                            raw[row0 + x0],
+                            raw[row0 + x1],
+                            raw[row1 + x0],
+                            raw[row1 + x1],
+                            fx,
+                            fy
+                        );
+                    }
+                }
+
+                return;
+            }
+
+            if (src.format == TextureFormat.RGB24)
+            {
+                var raw = src.GetRawTextureData<byte>();
+                for (var y = 0; y < dstH; y++)
+                {
+                    var v = (y * invDstH) * (sh - 1);
+                    var y0 = Mathf.FloorToInt(v);
+                    var y1 = Mathf.Min(sh - 1, y0 + 1);
+                    var fy = v - y0;
+                    var row0 = y0 * sw;
+                    var row1 = y1 * sw;
+                    var dstRow = (dstY + y) * Width + dstX;
+
+                    for (var x = 0; x < dstW; x++)
+                    {
+                        var u = (x * invDstW) * (sw - 1);
+                        var x0 = Mathf.FloorToInt(u);
+                        var x1 = Mathf.Min(sw - 1, x0 + 1);
+                        var fx = u - x0;
+
+                        var i00 = (row0 + x0) * 3;
+                        var i10 = (row0 + x1) * 3;
+                        var i01 = (row1 + x0) * 3;
+                        var i11 = (row1 + x1) * 3;
+
+                        var r = Mathf.Lerp(
+                            Mathf.Lerp(raw[i00], raw[i10], fx),
+                            Mathf.Lerp(raw[i01], raw[i11], fx),
+                            fy
+                        );
+                        var g = Mathf.Lerp(
+                            Mathf.Lerp(raw[i00 + 1], raw[i10 + 1], fx),
+                            Mathf.Lerp(raw[i01 + 1], raw[i11 + 1], fx),
+                            fy
+                        );
+                        var b = Mathf.Lerp(
+                            Mathf.Lerp(raw[i00 + 2], raw[i10 + 2], fx),
+                            Mathf.Lerp(raw[i01 + 2], raw[i11 + 2], fx),
+                            fy
+                        );
+
+                        dst[dstRow + x] = new Color32(
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(r), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(g), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(b), 0, 255),
+                            255
+                        );
+                    }
+                }
+
+                return;
+            }
+
+            var srcPixels = src.GetPixels32();
             for (var y = 0; y < dstH; y++)
             {
-                var v = (y / (float)Mathf.Max(1, dstH - 1)) * (sh - 1);
+                var v = (y * invDstH) * (sh - 1);
                 var y0 = Mathf.FloorToInt(v);
                 var y1 = Mathf.Min(sh - 1, y0 + 1);
                 var fy = v - y0;
+                var row0 = y0 * sw;
+                var row1 = y1 * sw;
+                var dstRow = (dstY + y) * Width + dstX;
 
                 for (var x = 0; x < dstW; x++)
                 {
-                    var u = (x / (float)Mathf.Max(1, dstW - 1)) * (sw - 1);
+                    var u = (x * invDstW) * (sw - 1);
                     var x0 = Mathf.FloorToInt(u);
                     var x1 = Mathf.Min(sw - 1, x0 + 1);
                     var fx = u - x0;
 
-                    var c00 = srcPixels[y0 * sw + x0];
-                    var c10 = srcPixels[y0 * sw + x1];
-                    var c01 = srcPixels[y1 * sw + x0];
-                    var c11 = srcPixels[y1 * sw + x1];
+                    dst[dstRow + x] = BilinearColor32(
+                        srcPixels[row0 + x0],
+                        srcPixels[row0 + x1],
+                        srcPixels[row1 + x0],
+                        srcPixels[row1 + x1],
+                        fx,
+                        fy
+                    );
+                }
+            }
+        }
 
-                    var r = Mathf.Lerp(
-                        Mathf.Lerp(c00.r, c10.r, fx),
-                        Mathf.Lerp(c01.r, c11.r, fx),
-                        fy
-                    );
-                    var g = Mathf.Lerp(
-                        Mathf.Lerp(c00.g, c10.g, fx),
-                        Mathf.Lerp(c01.g, c11.g, fx),
-                        fy
-                    );
-                    var b = Mathf.Lerp(
-                        Mathf.Lerp(c00.b, c10.b, fx),
-                        Mathf.Lerp(c01.b, c11.b, fx),
-                        fy
-                    );
+        private static Color32 BilinearColor32(
+            Color32 c00,
+            Color32 c10,
+            Color32 c01,
+            Color32 c11,
+            float fx,
+            float fy
+        )
+        {
+            var r = Mathf.Lerp(Mathf.Lerp(c00.r, c10.r, fx), Mathf.Lerp(c01.r, c11.r, fx), fy);
+            var g = Mathf.Lerp(Mathf.Lerp(c00.g, c10.g, fx), Mathf.Lerp(c01.g, c11.g, fx), fy);
+            var b = Mathf.Lerp(Mathf.Lerp(c00.b, c10.b, fx), Mathf.Lerp(c01.b, c11.b, fx), fy);
 
-                    dst[(dstY + y) * Width + (dstX + x)] = new Color32(
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(r), 0, 255),
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(g), 0, 255),
-                        (byte)Mathf.Clamp(Mathf.RoundToInt(b), 0, 255),
+            return new Color32(
+                (byte)Mathf.Clamp(Mathf.RoundToInt(r), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(g), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(b), 0, 255),
+                255
+            );
+        }
+
+        private static void UploadPotTexture(Texture2D tex, Color32[] layoutPixels)
+        {
+            var pot = GetPotBuffer();
+            var invDstH = 1f / (TexHeight - 1);
+            for (var y = 0; y < TexHeight; y++)
+            {
+                var v = (y * invDstH) * (Height - 1);
+                var y0 = Mathf.FloorToInt(v);
+                var y1 = Mathf.Min(Height - 1, y0 + 1);
+                var fy = v - y0;
+                var row0 = y0 * Width;
+                var row1 = y1 * Width;
+                var dstRow = y * TexWidth;
+
+                for (var x = 0; x < TexWidth; x++)
+                {
+                    var c0 = layoutPixels[row0 + x];
+                    var c1 = layoutPixels[row1 + x];
+                    pot[dstRow + x] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(c0.r, c1.r, fy)), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(c0.g, c1.g, fy)), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(c0.b, c1.b, fy)), 0, 255),
                         255
                     );
                 }
             }
+
+            tex.SetPixels32(pot);
+            tex.Apply(true, false);
+            tex.Compress(false);
+            tex.Apply(false, true);
         }
 
         private static void DrawFallbackCrest(
@@ -667,10 +822,10 @@ namespace Realities.Unity.Visuals
 
         private static Texture2D CreateTexture()
         {
-            var tex = new Texture2D(Width, Height, TextureFormat.RGBA32, true);
+            var tex = new Texture2D(TexWidth, TexHeight, TextureFormat.RGB24, true);
             tex.filterMode = FilterMode.Trilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.anisoLevel = 8;
+            tex.anisoLevel = 4;
             return tex;
         }
 
@@ -784,16 +939,16 @@ namespace Realities.Unity.Visuals
             Color color
         )
         {
-            var pts = new Vector2[3];
-            for (var i = 0; i < 3; i++)
-            {
-                var a = Mathf.Deg2Rad * (90f + i * 120f);
-                pts[i] = new Vector2(cx + Mathf.Cos(a) * radius, cy + Mathf.Sin(a) * radius);
-            }
+            var a0 = Mathf.Deg2Rad * 90f;
+            var a1 = Mathf.Deg2Rad * 210f;
+            var a2 = Mathf.Deg2Rad * 330f;
+            var p0 = new Vector2(cx + Mathf.Cos(a0) * radius, cy + Mathf.Sin(a0) * radius);
+            var p1 = new Vector2(cx + Mathf.Cos(a1) * radius, cy + Mathf.Sin(a1) * radius);
+            var p2 = new Vector2(cx + Mathf.Cos(a2) * radius, cy + Mathf.Sin(a2) * radius);
 
-            DrawLine(pixels, pts[0], pts[1], thickness, color);
-            DrawLine(pixels, pts[1], pts[2], thickness, color);
-            DrawLine(pixels, pts[2], pts[0], thickness, color);
+            DrawLine(pixels, p0, p1, thickness, color);
+            DrawLine(pixels, p1, p2, thickness, color);
+            DrawLine(pixels, p2, p0, thickness, color);
         }
 
         private static void DrawLine(

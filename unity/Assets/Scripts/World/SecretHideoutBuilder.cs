@@ -1,8 +1,8 @@
 using Realities.Unity.Visuals;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 #if REALITIES_HAS_URP
-using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 #endif
 
@@ -53,41 +53,13 @@ namespace Realities.Unity.World
         }
     }
 
-    public sealed class CandleFlickerLight : MonoBehaviour
-    {
-        private Light _light;
-        private float _baseIntensity = 1.8f;
-        private float _seed;
-
-        private void Awake()
-        {
-            _light = GetComponent<Light>();
-            if (_light != null)
-            {
-                _baseIntensity = _light.intensity;
-            }
-
-            _seed = transform.position.x * 13.7f + transform.position.z * 7.3f;
-        }
-
-        private void Update()
-        {
-            if (_light == null)
-            {
-                return;
-            }
-
-            var t = Time.time * 5.2f;
-            var n = Mathf.PerlinNoise(_seed, t) - 0.5f;
-            var pulse = Mathf.Sin(t * 1.7f) * 0.06f;
-            _light.intensity = _baseIntensity + n * 0.55f + pulse;
-        }
-    }
-
     public sealed class ToyPadGlowPulse : MonoBehaviour
     {
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
         private Light _light;
         private Renderer _ringRenderer;
+        private MaterialPropertyBlock _mpb;
         private Color _baseColor;
         private float _baseIntensity = 2.4f;
         private float _phase;
@@ -99,6 +71,14 @@ namespace Realities.Unity.World
             _phase = phase;
             _light = GetComponent<Light>();
             _ringRenderer = GetComponent<Renderer>();
+            if (_ringRenderer != null)
+            {
+                _mpb = new MaterialPropertyBlock();
+                var hdr = _baseColor * 1.85f;
+                hdr.a = _baseColor.a;
+                _mpb.SetColor(BaseColorId, hdr);
+                _ringRenderer.SetPropertyBlock(_mpb);
+            }
         }
 
         private void Update()
@@ -111,14 +91,12 @@ namespace Realities.Unity.World
                 _light.intensity = _baseIntensity * wave;
             }
 
-            if (_ringRenderer != null && _ringRenderer.material != null)
+            if (_ringRenderer != null && _mpb != null)
             {
-                if (_ringRenderer.material.HasProperty("_BaseColor"))
-                {
-                    var hdr = _baseColor * (1.85f * wave);
-                    hdr.a = _baseColor.a;
-                    _ringRenderer.material.SetColor("_BaseColor", hdr);
-                }
+                var hdr = _baseColor * (1.85f * wave);
+                hdr.a = _baseColor.a;
+                _mpb.SetColor(BaseColorId, hdr);
+                _ringRenderer.SetPropertyBlock(_mpb);
             }
         }
     }
@@ -156,7 +134,10 @@ namespace Realities.Unity.World
 
     public sealed class EerieEyeFlicker : MonoBehaviour
     {
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
         private Renderer _renderer;
+        private MaterialPropertyBlock _mpb;
         private Color _baseColor;
         private float _phase;
 
@@ -165,11 +146,17 @@ namespace Realities.Unity.World
             _baseColor = baseColor;
             _phase = phase;
             _renderer = GetComponent<Renderer>();
+            if (_renderer != null)
+            {
+                _mpb = new MaterialPropertyBlock();
+                _mpb.SetColor(BaseColorId, _baseColor);
+                _renderer.SetPropertyBlock(_mpb);
+            }
         }
 
         private void Update()
         {
-            if (_renderer == null || _renderer.material == null)
+            if (_renderer == null || _mpb == null)
             {
                 return;
             }
@@ -182,10 +169,8 @@ namespace Realities.Unity.World
                 flicker = 0.08f;
             }
 
-            if (_renderer.material.HasProperty("_BaseColor"))
-            {
-                _renderer.material.SetColor("_BaseColor", _baseColor * flicker);
-            }
+            _mpb.SetColor(BaseColorId, _baseColor * flicker);
+            _renderer.SetPropertyBlock(_mpb);
         }
     }
 
@@ -195,10 +180,19 @@ namespace Realities.Unity.World
         private const float TableRadius = 1.42f;
         private const float DaisRadius = 4.50f;
 
+        private Light _tableFocusSpot;
+        private ParticleSystem _cosmicDustParticles;
+
 #if REALITIES_HAS_URP
         private VolumeProfile _runtimeVolumeProfile;
+        private Bloom _ppBloom;
+        private ChromaticAberration _ppChromatic;
+        private LensDistortion _ppLens;
+        private FilmGrain _ppGrain;
+        private SplitToning _ppSplit;
 #endif
 
+        public bool IsToasterMode { get; private set; }
         public Vector3 TableCenter { get; private set; }
         public Vector3 SeatedCameraPosition { get; private set; }
         public Vector3 SeatedCameraLookTarget { get; private set; }
@@ -221,15 +215,80 @@ namespace Realities.Unity.World
             var root = new GameObject("HideoutRoomRoot").transform;
             root.SetParent(transform, false);
 
+            var staticRoot = new GameObject("StaticWorldRoot").transform;
+            staticRoot.SetParent(root, false);
+
             ConfigureAtmosphere(root);
-            BuildVortonHubDais(root);
-            BuildCircularToyPadTable(root);
+            BuildVortonHubDais(staticRoot);
+            BuildCircularToyPadTable(staticRoot, root);
             BuildOpponentSilhouette(root);
             BuildVortonCosmicAbyss(root);
+            StaticBatchingUtility.Combine(staticRoot.gameObject);
+        }
+
+        public void SetToasterMode(bool enabled)
+        {
+            IsToasterMode = enabled;
+            if (enabled)
+            {
+                Shader.EnableKeyword("REALITIES_TOASTER_MODE");
+            }
+            else
+            {
+                Shader.DisableKeyword("REALITIES_TOASTER_MODE");
+            }
+
+#if REALITIES_HAS_URP
+            if (_ppBloom != null)
+            {
+                _ppBloom.active = !enabled;
+            }
+
+            if (_ppChromatic != null)
+            {
+                _ppChromatic.active = !enabled;
+            }
+
+            if (_ppLens != null)
+            {
+                _ppLens.active = !enabled;
+            }
+
+            if (_ppGrain != null)
+            {
+                _ppGrain.active = !enabled;
+            }
+
+            if (_ppSplit != null)
+            {
+                _ppSplit.active = !enabled;
+            }
+#endif
+
+            if (_tableFocusSpot != null)
+            {
+                _tableFocusSpot.shadows = enabled ? LightShadows.None : LightShadows.Soft;
+            }
+
+            if (_cosmicDustParticles != null)
+            {
+                if (enabled)
+                {
+                    _cosmicDustParticles.Stop(
+                        true,
+                        ParticleSystemStopBehavior.StopEmittingAndClear
+                    );
+                }
+                else
+                {
+                    _cosmicDustParticles.Play();
+                }
+            }
         }
 
         private void OnDestroy()
         {
+            Shader.DisableKeyword("REALITIES_TOASTER_MODE");
 #if REALITIES_HAS_URP
             if (_runtimeVolumeProfile != null)
             {
@@ -281,10 +340,10 @@ namespace Realities.Unity.World
             var tonemap = profile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.ACES);
 
-            var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.72f);
-            bloom.intensity.Override(0.58f);
-            bloom.scatter.Override(0.72f);
+            _ppBloom = profile.Add<Bloom>(true);
+            _ppBloom.threshold.Override(0.72f);
+            _ppBloom.intensity.Override(0.58f);
+            _ppBloom.scatter.Override(0.72f);
 
             var vignette = profile.Add<Vignette>(true);
             vignette.intensity.Override(0.46f);
@@ -297,22 +356,22 @@ namespace Realities.Unity.World
             colorAdj.saturation.Override(-20f);
             colorAdj.colorFilter.Override(new Color(0.92f, 0.97f, 1.0f, 1f));
 
-            var chromatic = profile.Add<ChromaticAberration>(true);
-            chromatic.intensity.Override(0.16f);
+            _ppChromatic = profile.Add<ChromaticAberration>(true);
+            _ppChromatic.intensity.Override(0.16f);
 
-            var lens = profile.Add<LensDistortion>(true);
-            lens.intensity.Override(-0.07f);
-            lens.scale.Override(1.02f);
+            _ppLens = profile.Add<LensDistortion>(true);
+            _ppLens.intensity.Override(-0.07f);
+            _ppLens.scale.Override(1.02f);
 
-            var grain = profile.Add<FilmGrain>(true);
-            grain.type.Override(FilmGrainLookup.Medium3);
-            grain.intensity.Override(0.38f);
-            grain.response.Override(0.70f);
+            _ppGrain = profile.Add<FilmGrain>(true);
+            _ppGrain.type.Override(FilmGrainLookup.Medium3);
+            _ppGrain.intensity.Override(0.38f);
+            _ppGrain.response.Override(0.70f);
 
-            var split = profile.Add<SplitToning>(true);
-            split.shadows.Override(new Color(0.28f, 0.36f, 0.48f, 1f));
-            split.highlights.Override(new Color(0.62f, 0.56f, 0.52f, 1f));
-            split.balance.Override(-18f);
+            _ppSplit = profile.Add<SplitToning>(true);
+            _ppSplit.shadows.Override(new Color(0.28f, 0.36f, 0.48f, 1f));
+            _ppSplit.highlights.Override(new Color(0.62f, 0.56f, 0.52f, 1f));
+            _ppSplit.balance.Override(-18f);
 
             volume.sharedProfile = profile;
             _runtimeVolumeProfile = profile;
@@ -350,7 +409,7 @@ namespace Realities.Unity.World
                 null,
                 0.28f
             );
-            var cyanStudMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+            var cyanStudMat = BonelliMaterialFactory.GetSharedTranslucentStudMaterial(
                 new Color(0.26f, 0.86f, 0.94f),
                 1.4f
             );
@@ -375,6 +434,7 @@ namespace Realities.Unity.World
                 new Vector3(0f, -0.40f, 0f),
                 Quaternion.identity,
                 daisMat,
+                false,
                 false
             );
 
@@ -427,13 +487,14 @@ namespace Realities.Unity.World
                         new Vector3(px * 0.96f, 0.11f, pz * 0.96f),
                         Quaternion.identity,
                         cyanStudMat,
+                        false,
                         false
                     );
                 }
             }
         }
 
-        private void BuildCircularToyPadTable(Transform parent)
+        private void BuildCircularToyPadTable(Transform staticParent, Transform dynamicParent)
         {
             var stoneTex = BonelliMaterialFactory.GetVortonStoneTexture();
             var brickTex = BonelliMaterialFactory.GetLegoBrickTexture();
@@ -512,12 +573,15 @@ namespace Realities.Unity.World
             var violetColor = new Color(0.64f, 0.36f, 0.98f);
             var amberColor = new Color(0.96f, 0.64f, 0.22f);
 
-            var cyanStudMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(cyanColor, 2.2f);
-            var violetStudMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+            var cyanStudMat = BonelliMaterialFactory.GetSharedTranslucentStudMaterial(
+                cyanColor,
+                2.2f
+            );
+            var violetStudMat = BonelliMaterialFactory.GetSharedTranslucentStudMaterial(
                 violetColor,
                 2.2f
             );
-            var amberStudMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+            var amberStudMat = BonelliMaterialFactory.GetSharedTranslucentStudMaterial(
                 amberColor,
                 2.2f
             );
@@ -525,7 +589,7 @@ namespace Realities.Unity.World
             // Massive circular LEGO Dimensions Toy Pad tabletop resting top face at Y = TableSurfaceY (0.78m).
             var tabletop = CreateMeshObject(
                 "TableTop",
-                parent,
+                staticParent,
                 ProceduralMeshBuilder.GetCylinderDiscMesh(TableRadius, 0.11f, 64),
                 new Vector3(0f, TableSurfaceY - 0.055f, 0f),
                 Quaternion.identity,
@@ -537,7 +601,7 @@ namespace Realities.Unity.World
             // Stepped heavy circular stone & brick pedestal descending to Y = 0
             CreateMeshObject(
                 "ToyPadBevelCollar",
-                parent,
+                staticParent,
                 ProceduralMeshBuilder.GetAnnularRingMesh(
                     TableRadius - 0.06f,
                     TableRadius + 0.05f,
@@ -551,7 +615,7 @@ namespace Realities.Unity.World
             );
             CreateMeshObject(
                 "TablePedestalUpper",
-                parent,
+                staticParent,
                 ProceduralMeshBuilder.GetCylinderDiscMesh(1.06f, 0.24f, 36),
                 new Vector3(0f, 0.56f, 0f),
                 Quaternion.identity,
@@ -560,7 +624,7 @@ namespace Realities.Unity.World
             );
             CreateMeshObject(
                 "TablePedestalCore",
-                parent,
+                staticParent,
                 ProceduralMeshBuilder.GetCylinderDiscMesh(0.76f, 0.44f, 28),
                 new Vector3(0f, 0.26f, 0f),
                 Quaternion.identity,
@@ -569,7 +633,7 @@ namespace Realities.Unity.World
             );
             CreateMeshObject(
                 "TablePedestalBase",
-                parent,
+                staticParent,
                 ProceduralMeshBuilder.GetCylinderDiscMesh(1.18f, 0.10f, 36),
                 new Vector3(0f, 0.05f, 0f),
                 Quaternion.identity,
@@ -585,7 +649,7 @@ namespace Realities.Unity.World
                 var rz = Mathf.Sin(ang) * 0.84f;
                 CreateMeshObject(
                     "PedestalRib_" + r,
-                    parent,
+                    staticParent,
                     ProceduralMeshBuilder.GetBeveledBoxMesh(0.14f, 0.54f, 0.22f, 0.015f),
                     new Vector3(rx, 0.32f, rz),
                     Quaternion.Euler(0f, -ang * Mathf.Rad2Deg + 90f, 0f),
@@ -596,7 +660,7 @@ namespace Realities.Unity.World
 
             // 3 Embedded Circular Glowing Toy Pad Landing Zones (flush glowing rings + pulsing point lights)
             BuildToyPadGlowZone(
-                parent,
+                dynamicParent,
                 "LeftCyanPad",
                 new Vector3(-0.78f, TableSurfaceY, 0f),
                 0.37f,
@@ -605,7 +669,7 @@ namespace Realities.Unity.World
                 0f
             );
             BuildToyPadGlowZone(
-                parent,
+                dynamicParent,
                 "CenterVioletPad",
                 new Vector3(0f, TableSurfaceY, 0f),
                 0.41f,
@@ -614,7 +678,7 @@ namespace Realities.Unity.World
                 2.1f
             );
             BuildToyPadGlowZone(
-                parent,
+                dynamicParent,
                 "RightAmberPad",
                 new Vector3(0.78f, TableSurfaceY, 0f),
                 0.37f,
@@ -657,7 +721,7 @@ namespace Realities.Unity.World
                 var hOff = i % 3 == 2 ? 0.026f : 0.018f;
                 CreateMeshObject(
                     "PerimeterBrick_" + i,
-                    parent,
+                    staticParent,
                     mesh,
                     new Vector3(bx, TableSurfaceY + hOff, bz),
                     rot,
@@ -670,18 +734,19 @@ namespace Realities.Unity.World
                     i % 3 == 0 ? cyanStudMat : (i % 3 == 1 ? amberStudMat : violetStudMat);
                 CreateMeshObject(
                     "PerimeterGlowStud_" + i,
-                    parent,
+                    staticParent,
                     studSmall,
                     new Vector3(bx * 0.98f, TableSurfaceY + hOff + 0.024f, bz * 0.98f),
                     Quaternion.identity,
                     studMat,
+                    false,
                     false
                 );
             }
 
             // Small low-profile angular LEGO brick mini-arches (~0.14m-0.19m tall) directly on table perimeter
             BuildMiniLegoArch(
-                parent,
+                staticParent,
                 "MiniArch_Left",
                 158f,
                 1.34f,
@@ -690,7 +755,7 @@ namespace Realities.Unity.World
                 cyanStudMat
             );
             BuildMiniLegoArch(
-                parent,
+                staticParent,
                 "MiniArch_Right",
                 22f,
                 1.34f,
@@ -699,7 +764,7 @@ namespace Realities.Unity.World
                 amberStudMat
             );
             BuildMiniLegoArch(
-                parent,
+                staticParent,
                 "MiniArch_RearLeft",
                 132f,
                 1.33f,
@@ -708,7 +773,7 @@ namespace Realities.Unity.World
                 violetStudMat
             );
             BuildMiniLegoArch(
-                parent,
+                staticParent,
                 "MiniArch_RearRight",
                 48f,
                 1.33f,
@@ -736,7 +801,7 @@ namespace Realities.Unity.World
                 var delta = p1 - p0;
                 CreateMeshObject(
                     "RimCable_" + c,
-                    parent,
+                    staticParent,
                     ProceduralMeshBuilder.GetBeveledBoxMesh(
                         0.011f,
                         0.011f,
@@ -746,6 +811,7 @@ namespace Realities.Unity.World
                     mid,
                     Quaternion.LookRotation(delta.normalized, Vector3.up),
                     cableMat,
+                    false,
                     false
                 );
             }
@@ -772,18 +838,19 @@ namespace Realities.Unity.World
             {
                 CreateMeshObject(
                     "KeystoneRelief_" + k,
-                    parent,
+                    staticParent,
                     keystoneMesh,
                     ksPositions[k],
                     Quaternion.Euler(0f, k * 24f, 0f),
                     ksMats[k],
+                    false,
                     false
                 );
             }
 
             // Scattered loose LEGO bricks, stud tokens, Inscryption teeth, and bone counters (outside card slots)
             BuildScatteredGamePieces(
-                parent,
+                staticParent,
                 brickDarkMat,
                 boneMat,
                 cyanStudMat,
@@ -793,7 +860,7 @@ namespace Realities.Unity.World
 
             // Tarnished iron-and-bone ritual Turn Bell on right margin of Toy Pad
             var bellRoot = new GameObject("TurnBell");
-            bellRoot.transform.SetParent(parent, false);
+            bellRoot.transform.SetParent(dynamicParent, false);
             bellRoot.transform.position = new Vector3(1.18f, TableSurfaceY + 0.010f, -0.06f);
             bellRoot.AddComponent<TableBellInteractable>();
 
@@ -822,6 +889,7 @@ namespace Realities.Unity.World
                 new Vector3(0f, 0.116f, 0f),
                 Quaternion.identity,
                 amberStudMat,
+                false,
                 false
             );
 
@@ -841,7 +909,7 @@ namespace Realities.Unity.World
             float phase
         )
         {
-            var ringMat = BonelliMaterialFactory.CreateEmissiveMaterial(color, 1.85f);
+            var ringMat = BonelliMaterialFactory.GetSharedVfxUnlitMaterial();
             var ringGo = CreateMeshObject(
                 name + "_GlowRing",
                 parent,
@@ -849,6 +917,7 @@ namespace Realities.Unity.World
                 new Vector3(centerPos.x, centerPos.y + 0.002f, centerPos.z),
                 Quaternion.identity,
                 ringMat,
+                false,
                 false
             );
             var pulseRing = ringGo.AddComponent<ToyPadGlowPulse>();
@@ -943,6 +1012,7 @@ namespace Realities.Unity.World
                 new Vector3(-0.07f, height * 0.96f, 0f),
                 Quaternion.identity,
                 studMat,
+                false,
                 false
             );
             CreateMeshObject(
@@ -952,6 +1022,7 @@ namespace Realities.Unity.World
                 new Vector3(0f, height * 0.96f, 0f),
                 Quaternion.identity,
                 studMat,
+                false,
                 false
             );
             CreateMeshObject(
@@ -961,6 +1032,7 @@ namespace Realities.Unity.World
                 new Vector3(0.07f, height * 0.96f, 0f),
                 Quaternion.identity,
                 studMat,
+                false,
                 false
             );
         }
@@ -997,6 +1069,7 @@ namespace Realities.Unity.World
                     brickPos[i],
                     Quaternion.Euler(0f, 22f + i * 47f, 0f),
                     brickMat,
+                    false,
                     false
                 );
             }
@@ -1024,6 +1097,7 @@ namespace Realities.Unity.World
                     studPos[i],
                     Quaternion.identity,
                     studMats[i % studMats.Length],
+                    false,
                     false
                 );
             }
@@ -1046,6 +1120,7 @@ namespace Realities.Unity.World
                     teethPos[i],
                     Quaternion.Euler(78f, i * 63f, 18f),
                     boneMat,
+                    false,
                     false
                 );
             }
@@ -1067,6 +1142,7 @@ namespace Realities.Unity.World
                     bonePos[i],
                     Quaternion.Euler(0f, 15f + i * 52f, 0f),
                     boneMat,
+                    false,
                     false
                 );
             }
@@ -1096,8 +1172,7 @@ namespace Realities.Unity.World
                 0.18f
             );
             var eyeColor = new Color(0.68f, 0.96f, 1.0f, 1f);
-            var eyeMatL = BonelliMaterialFactory.CreateEmissiveMaterial(eyeColor, 2.2f);
-            var eyeMatR = BonelliMaterialFactory.CreateEmissiveMaterial(eyeColor, 2.2f);
+            var eyeMat = BonelliMaterialFactory.GetSharedVfxUnlitMaterial();
 
             var oppRoot = new GameObject("OpponentSilhouette");
             oppRoot.transform.SetParent(parent, false);
@@ -1177,7 +1252,8 @@ namespace Realities.Unity.World
                 ProceduralMeshBuilder.GetCrystalMesh(0.011f, 0.034f),
                 new Vector3(-0.056f, 0.015f, -0.178f),
                 Quaternion.Euler(0f, 0f, 90f),
-                eyeMatL,
+                eyeMat,
+                false,
                 false
             );
             leftEye.transform.localScale = new Vector3(0.55f, 1.15f, 0.45f);
@@ -1189,7 +1265,8 @@ namespace Realities.Unity.World
                 ProceduralMeshBuilder.GetCrystalMesh(0.011f, 0.034f),
                 new Vector3(0.056f, 0.015f, -0.178f),
                 Quaternion.Euler(0f, 0f, 90f),
-                eyeMatR,
+                eyeMat,
+                false,
                 false
             );
             rightEye.transform.localScale = new Vector3(0.55f, 1.15f, 0.45f);
@@ -1213,6 +1290,7 @@ namespace Realities.Unity.World
             spot.innerSpotAngle = 28f;
             spot.intensity = 2.2f;
             spot.shadows = LightShadows.Soft;
+            _tableFocusSpot = spot;
 
             var rockMat = BonelliMaterialFactory.CreateAnalogMaterial(
                 BonelliMaterialFactory.GetVortonStoneTexture(),
@@ -1242,9 +1320,18 @@ namespace Realities.Unity.World
             );
             var crystalMats = new Material[]
             {
-                BonelliMaterialFactory.CreateEmissiveMaterial(new Color(0.24f, 0.82f, 0.92f), 1.6f),
-                BonelliMaterialFactory.CreateEmissiveMaterial(new Color(0.56f, 0.32f, 0.94f), 1.6f),
-                BonelliMaterialFactory.CreateEmissiveMaterial(new Color(0.90f, 0.58f, 0.20f), 1.6f),
+                BonelliMaterialFactory.GetSharedEmissiveMaterial(
+                    new Color(0.24f, 0.82f, 0.92f),
+                    1.6f
+                ),
+                BonelliMaterialFactory.GetSharedEmissiveMaterial(
+                    new Color(0.56f, 0.32f, 0.94f),
+                    1.6f
+                ),
+                BonelliMaterialFactory.GetSharedEmissiveMaterial(
+                    new Color(0.90f, 0.58f, 0.20f),
+                    1.6f
+                ),
             };
 
             // 12 distant crumbling floating rock platforms made of LEGO bricks encircling Vorton abyss
@@ -1278,6 +1365,8 @@ namespace Realities.Unity.World
                     Vector3.zero,
                     Quaternion.identity,
                     rockMat,
+                    false,
+                    false,
                     false
                 );
 
@@ -1289,6 +1378,8 @@ namespace Realities.Unity.World
                     new Vector3(0f, 0.07f, 0f),
                     Quaternion.Euler(0f, i * 19f, 0f),
                     brickMat,
+                    false,
+                    false,
                     false
                 );
                 CreateMeshObject(
@@ -1298,6 +1389,8 @@ namespace Realities.Unity.World
                     new Vector3(radius * 0.55f, -depth * 0.48f, radius * 0.25f),
                     Quaternion.Euler(18f, 34f, -22f),
                     brickMat,
+                    false,
+                    false,
                     false
                 );
 
@@ -1312,6 +1405,8 @@ namespace Realities.Unity.World
                         new Vector3(-radius * 0.28f, 0.48f, 0.14f),
                         Quaternion.Euler(12f, 0f, -10f),
                         accentMat,
+                        false,
+                        false,
                         false
                     );
                     cryst.AddComponent<CrystalSpinMotion>();
@@ -1325,15 +1420,17 @@ namespace Realities.Unity.World
                         new Vector3(0f, 0.16f, 0f),
                         Quaternion.identity,
                         accentMat,
+                        false,
+                        false,
                         false
                     );
                 }
             }
 
-            CreateCosmicDustParticles(parent, new Vector3(0f, 1.85f, 1.2f));
+            _cosmicDustParticles = CreateCosmicDustParticles(parent, new Vector3(0f, 1.85f, 1.2f));
         }
 
-        private static void CreateCosmicDustParticles(Transform parent, Vector3 pos)
+        private static ParticleSystem CreateCosmicDustParticles(Transform parent, Vector3 pos)
         {
             var go = new GameObject("VortonCosmicDust");
             go.transform.SetParent(parent, false);
@@ -1357,10 +1454,13 @@ namespace Realities.Unity.World
             shape.scale = new Vector3(11.0f, 4.2f, 9.0f);
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
-            renderer.material = BonelliMaterialFactory.CreateEmissiveMaterial(
+            renderer.sharedMaterial = BonelliMaterialFactory.GetSharedEmissiveMaterial(
                 new Color(0.46f, 0.68f, 0.88f),
                 1.25f
             );
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return ps;
         }
 
         private static GameObject CreateMeshObject(
@@ -1370,7 +1470,9 @@ namespace Realities.Unity.World
             Vector3 position,
             Quaternion rotation,
             Material material,
-            bool keepCollider
+            bool keepCollider,
+            bool castShadows = true,
+            bool receiveShadows = true
         )
         {
             var go = new GameObject(name);
@@ -1380,7 +1482,9 @@ namespace Realities.Unity.World
             var mf = go.AddComponent<MeshFilter>();
             mf.sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.material = material;
+            mr.sharedMaterial = material;
+            mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            mr.receiveShadows = receiveShadows;
             if (keepCollider)
             {
                 go.AddComponent<MeshCollider>().sharedMesh = mesh;

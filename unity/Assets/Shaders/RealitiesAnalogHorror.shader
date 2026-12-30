@@ -42,7 +42,10 @@ Shader "Realities/AnalogHorror"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
+            #pragma multi_compile_instancing
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ REALITIES_TOASTER_MODE
+            #pragma shader_feature_local_fragment _REALITIES_EMISSION_MAP
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -78,6 +81,7 @@ Shader "Realities/AnalogHorror"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -103,6 +107,7 @@ Shader "Realities/AnalogHorror"
 
             Varyings vert(Attributes v)
             {
+                UNITY_SETUP_INSTANCE_ID(v);
                 Varyings o;
                 VertexPositionInputs posInputs = GetVertexPositionInputs(v.positionOS.xyz);
                 o.positionHCS = ApplyPs1Snap(posInputs.positionCS);
@@ -161,9 +166,11 @@ Shader "Realities/AnalogHorror"
                 float lightEnergy = mainNdotL * dot(mainLight.color, float3(0.299, 0.587, 0.114));
                 half3 lightTint = mainLight.color * mainNdotL;
 
+                #ifndef REALITIES_TOASTER_MODE
                 float specPower = lerp(10.0, 80.0, _SpecSmoothness);
                 float3 halfMain = normalize(mainLight.direction + viewDirWS);
                 float specAccum = pow(saturate(dot(normalWS, halfMain)), specPower) * mainNdotL * 0.35;
+                #endif
 
                 #ifdef _ADDITIONAL_LIGHTS
                 uint additionalCount = GetAdditionalLightsCount();
@@ -176,8 +183,10 @@ Shader "Realities/AnalogHorror"
                     lightEnergy += ndl * lum;
                     lightTint += addLight.color * ndl;
 
+                    #ifndef REALITIES_TOASTER_MODE
                     float3 halfAdd = normalize(addLight.direction + viewDirWS);
                     specAccum += pow(saturate(dot(normalWS, halfAdd)), specPower) * ndl * lum * 0.55;
+                    #endif
                 }
                 #endif
 
@@ -196,6 +205,7 @@ Shader "Realities/AnalogHorror"
                 float hemi = normalWS.y * 0.5 + 0.5;
                 half3 hemiFill = lerp(half3(0.05, 0.06, 0.09), half3(0.08, 0.10, 0.15), hemi) * (1.0 - litStep * 0.55);
 
+                #ifndef REALITIES_TOASTER_MODE
                 // Woodcut crosshatching strictly in deep shadows
                 float shadowAmount = 1.0 - smoothstep(0.14, 0.48, band);
                 float2 hatchCoords = i.positionWS.xy + i.positionWS.zy * 0.68;
@@ -205,10 +215,15 @@ Shader "Realities/AnalogHorror"
                 float crispSpec = smoothstep(0.24, 0.40, specAccum) * _SpecSmoothness;
                 half3 specHighlight = _SpecColor.rgb * crispSpec * 0.52;
 
+                half grit = ComputeAnalogGrit(i.positionWS.xz + i.positionWS.yy * 0.5);
+                #else
+                half3 specHighlight = half3(0.0, 0.0, 0.0);
+                half grit = 0.0;
+                #endif
+
                 float rim = pow(1.0 - saturate(dot(normalWS, viewDirWS)), _RimPower);
                 half3 rimGlow = _RimColor.rgb * smoothstep(0.46, 0.76, rim) * 0.22;
 
-                half grit = ComputeAnalogGrit(i.positionWS.xz + i.positionWS.yy * 0.5);
                 half3 tintMix = lerp(half3(1.0, 1.0, 1.0), saturate(lightTint * 1.15 + 0.22), 0.62);
 
                 half3 litColor = albedo * (toonTone * tintMix + hemiFill + grit) + specHighlight + rimGlow;
@@ -220,8 +235,12 @@ Shader "Realities/AnalogHorror"
                     litColor = floor(litColor * _ColorSteps + 0.5) / _ColorSteps;
                 }
 
+                #ifdef _REALITIES_EMISSION_MAP
                 half3 emissionSample = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb;
                 half3 finalColor = litColor + emissionSample * _EmissionColor.rgb;
+                #else
+                half3 finalColor = litColor + _EmissionColor.rgb;
+                #endif
                 finalColor = MixFog(finalColor, i.fogFactor);
                 return half4(finalColor, 1.0);
             }
@@ -239,6 +258,7 @@ Shader "Realities/AnalogHorror"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
+            #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
@@ -266,6 +286,7 @@ Shader "Realities/AnalogHorror"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -276,6 +297,7 @@ Shader "Realities/AnalogHorror"
 
             Varyings vert(Attributes v)
             {
+                UNITY_SETUP_INSTANCE_ID(v);
                 Varyings o;
                 if (_OutlineWidth <= 0.00001)
                 {
@@ -319,9 +341,30 @@ Shader "Realities/AnalogHorror"
             HLSLPROGRAM
             #pragma vertex ShadowPassVertex
             #pragma fragment ShadowPassFragment
+            #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseMap_ST;
+                float4 _EmissionMap_ST;
+                float4 _BaseColor;
+                float4 _MidColor;
+                float4 _ShadowColor;
+                float4 _OutlineColor;
+                float _OutlineWidth;
+                float _HatchStrength;
+                float _HatchScale;
+                float _DitherStrength;
+                float _ColorSteps;
+                float _VertexSnap;
+                float4 _RimColor;
+                float _RimPower;
+                float4 _SpecColor;
+                float _SpecSmoothness;
+                float4 _EmissionColor;
+            CBUFFER_END
 
             float3 _LightDirection;
 
@@ -329,6 +372,7 @@ Shader "Realities/AnalogHorror"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -338,6 +382,7 @@ Shader "Realities/AnalogHorror"
 
             Varyings ShadowPassVertex(Attributes v)
             {
+                UNITY_SETUP_INSTANCE_ID(v);
                 Varyings o;
                 float3 posWS = TransformObjectToWorld(v.positionOS.xyz);
                 float3 normalWS = TransformObjectToWorldNormal(v.normalOS);

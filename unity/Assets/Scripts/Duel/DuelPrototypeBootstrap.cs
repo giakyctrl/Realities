@@ -64,7 +64,7 @@ namespace Realities.Unity.Duel
                 hud = root.AddComponent<DuelTableHud>();
             }
 
-            hud.Initialize(session, table, camController);
+            hud.Initialize(session, table, camController, hideout);
             table.SetHud(hud);
             camController.SetHud(hud);
         }
