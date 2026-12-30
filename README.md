@@ -3,8 +3,8 @@
 **Realities** è un gioco di carte tattico 3D che fonde:
 - **Evocazioni per tributo e animazioni spettacolari** in stile *Yu-Gi-Oh!* (pesca ad arco, anelli di sacrificio, impatto boss con shockwave e camera shake).
 - **Campo di gioco interattivo a biomi** in stile *Card Wars*: ogni slot si trasforma nel terreno dell'universo della carta evocata (o tramite Magie Terraform), conferendo bonus ATK/DEF e **Risonanza Ambientale (`+200 ATK`)** tra Attiva e Panchina.
-- **Atmosfera e libertà fisica** in stile *Inscryption*: tavolo illuminato da una lampada sospesa dentro un **Covo Segreto 3D**, campanello in ottone per passare il turno e possibilità di **alzarsi dal tavolo (`S` / `Tab`)** per muoversi liberamente nella stanza (`WASD` + mouse) e tornare a sedersi (`E`).
-- **Stile grafico fumetto italiano (Bonelliano / chiaroscuro)**: shader URP 17 (`RealitiesBonelliToon.shader`) con contorni a china, tratteggio incrociato nelle ombre e carte procedurali illustrate.
+- **Atmosfera e libertà fisica** in stile *Inscryption × LEGO Dimensions*: tavolo circolare **Toy Pad di Vorton** illuminato da 3 zone circolari (ciano pallido, viola, ambra), 5 keystone triangolari, mattoncini LEGO perimetrali, denti/ossa come pedine e avversario incappucciato nell'abisso cosmico. Puoi comunque **alzarti dal tavolo (`S` / `Tab`)** per camminare sulla piattaforma circolare (`WASD` + mouse) e tornare a sederti (`E`).
+- **Stile grafico Analog Horror anni '90 (CRT / PS1)**: shader URP 17 (`RealitiesAnalogHorror.shader`) con PS1 vertex snapping, dithering Bayer 4×4, tratteggio woodcut, pergamena invecchiata con bordi sfilacciati e stud LEGO, renderScale `0.68` e overlay CRT scanline opzionale (`CRT`).
 
 Il motore delle regole (`Realities.Core`) è **100% data-driven** e privo di dipendenze `UnityEngine`.
 

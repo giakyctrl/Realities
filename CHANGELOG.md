@@ -8,6 +8,15 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+### Changed
+- **Overhaul estetico Vorton Analog Horror (Inscryption × Yu-Gi-Oh! × LEGO Dimensions × CRT anni '90):**
+  - Nuovo shader URP 17 `RealitiesAnalogHorror.shader` con PS1 vertex snapping, dithering Bayer 4×4, quantizzazione colore retro, tratteggio woodcut e supporto `_EmissionMap`.
+  - Ambiente hub cosmico aperto di **Vorton** al posto del covo chiuso: tavolo circolare **LEGO Dimensions Toy Pad** (`r = 1.42m`) con 3 pad circolari luminosi (ciano pallido, viola, ambra), 5 simboli keystone triangolari (Scale, Locate, Shift, Chroma, Elemental), mattoncini LEGO perimetrali, mini-archi sul tavolo, cavi esposti, stud traslucidi luminosi, denti/ossa sparsi e figure galleggianti nell'abisso.
+  - Avversario incappucciato nell'ombra con occhi luminosi tremolanti e 12 piattaforme di roccia/mattoncini LEGO fluttuanti nel vuoto cosmico.
+  - Tutte le 33 illustrazioni carta e il retro `card_back.png` convertiti in incisione woodcut a inchiostro nero su pergamena invecchiata e macchiata (9 illustrazioni AI LEGO woodcut + 24 incisioni procedurali coerenti + retro Toy Pad con bordo a stud LEGO).
+  - Riprogettato `ComicCardArtGenerator.cs`, `Card3DView.cs`, `BoardTile3DView.cs` (fix leak materiale su hover) e tema UI Toolkit `RealitiesHud.uss` con overlay scanline CRT e barra di disturbo analogico disattivabile (`CRT`).
+  - `UrpAutoConfigurator.cs`: `renderScale = 0.68`, `msaaSampleCount = 1`, `AntialiasingMode.None` e profilo post-processing `Volume` con Bloom, Vignette, ChromaticAberration, LensDistortion, FilmGrain e SplitToning.
+
 ### Added
 - **Combo Terreno in stile *Card Wars*** in `Realities.Core`:
   - `UniverseDefinition` e `JsonCardPackLoader` supportano `terrainName`, `terrainAttackBonus`, `terrainDefenseBonus` e `terrainDescription`.

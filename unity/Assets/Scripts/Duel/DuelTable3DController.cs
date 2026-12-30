@@ -253,7 +253,7 @@ namespace Realities.Unity.Duel
                 new Vector3(-0.77f, y - 0.008f, -0.22f),
                 0.23f,
                 0.26f,
-                new Color(0.16f, 0.56f, 0.44f),
+                new Color(0.26f, 0.78f, 0.86f),
                 "CAMPO"
             );
             CreateZonePad(
@@ -261,7 +261,7 @@ namespace Realities.Unity.Duel
                 new Vector3(0.77f, y - 0.008f, 0.22f),
                 0.23f,
                 0.26f,
-                new Color(0.16f, 0.56f, 0.44f),
+                new Color(0.90f, 0.60f, 0.22f),
                 "CAMPO AI"
             );
 
@@ -270,7 +270,7 @@ namespace Realities.Unity.Duel
                 new Vector3(-0.88f, y - 0.008f, -0.575f),
                 0.175f,
                 0.21f,
-                new Color(0.68f, 0.18f, 0.44f),
+                new Color(0.58f, 0.34f, 0.88f),
                 "TRAP 1"
             );
             CreateZonePad(
@@ -278,7 +278,7 @@ namespace Realities.Unity.Duel
                 new Vector3(-0.66f, y - 0.008f, -0.575f),
                 0.175f,
                 0.21f,
-                new Color(0.68f, 0.18f, 0.44f),
+                new Color(0.58f, 0.34f, 0.88f),
                 "TRAP 2"
             );
             CreateZonePad(
@@ -286,7 +286,7 @@ namespace Realities.Unity.Duel
                 new Vector3(0.66f, y - 0.008f, 0.575f),
                 0.175f,
                 0.21f,
-                new Color(0.68f, 0.18f, 0.44f),
+                new Color(0.66f, 0.24f, 0.42f),
                 "TRAP 1"
             );
             CreateZonePad(
@@ -294,7 +294,7 @@ namespace Realities.Unity.Duel
                 new Vector3(0.88f, y - 0.008f, 0.575f),
                 0.175f,
                 0.21f,
-                new Color(0.68f, 0.18f, 0.44f),
+                new Color(0.66f, 0.24f, 0.42f),
                 "TRAP 2"
             );
 
@@ -354,15 +354,38 @@ namespace Realities.Unity.Duel
                 width,
                 depth,
                 0.014f,
-                0.022f
+                0.018f
             );
-            go.AddComponent<MeshRenderer>().material = BonelliMaterialFactory.CreateInkedMaterial(
-                rimColor,
+            var darkRim = Color.Lerp(rimColor, new Color(0.08f, 0.09f, 0.12f), 0.56f);
+            go.AddComponent<MeshRenderer>().material = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetVortonStoneTexture(),
+                darkRim,
+                new Vector2(1.2f, 1.2f),
                 0.002f,
-                0.16f,
-                rimColor * 0.14f,
-                0.35f
+                0.26f,
+                0.22f,
+                140f,
+                26f,
+                null,
+                rimColor * 0.22f,
+                0.26f
             );
+
+            var studMesh = ProceduralMeshBuilder.GetLegoStudMesh(0.009f, 0.007f, 8);
+            var studMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(rimColor, 1.5f);
+            float[] sx = { -width * 0.42f, width * 0.42f };
+            float[] sz = { -depth * 0.42f, depth * 0.42f };
+            for (var i = 0; i < sx.Length; i++)
+            {
+                for (var j = 0; j < sz.Length; j++)
+                {
+                    var s = new GameObject("PadStud_" + i + "_" + j);
+                    s.transform.SetParent(go.transform, false);
+                    s.transform.localPosition = new Vector3(sx[i], 0.009f, sz[j]);
+                    s.AddComponent<MeshFilter>().sharedMesh = studMesh;
+                    s.AddComponent<MeshRenderer>().material = studMat;
+                }
+            }
 
             var textGo = new GameObject("PadLabel");
             textGo.transform.SetParent(go.transform, false);
@@ -371,10 +394,10 @@ namespace Realities.Unity.Duel
             var mesh = textGo.AddComponent<TextMesh>();
             mesh.text = label;
             mesh.fontSize = 64;
-            mesh.characterSize = 0.0026f;
+            mesh.characterSize = 0.0025f;
             mesh.anchor = TextAnchor.MiddleCenter;
             mesh.alignment = TextAlignment.Center;
-            mesh.color = new Color(0.96f, 0.92f, 0.84f, 0.88f);
+            mesh.color = new Color(0.84f, 0.80f, 0.70f, 0.90f);
         }
 
         private GameObject CreateCardStack(
@@ -388,18 +411,34 @@ namespace Realities.Unity.Duel
             go.transform.SetParent(_tableRoot, false);
             go.transform.position = worldPos;
 
-            var mesh = ProceduralMeshBuilder.GetBeveledBoxMesh(0.185f, 0.08f, 0.258f, 0.012f);
+            var mesh = ProceduralMeshBuilder.GetBeveledBoxMesh(0.185f, 0.08f, 0.258f, 0.008f);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().material = isDeck
-                ? BonelliMaterialFactory.CreateInkedMaterial(
-                    new Color(0.14f, 0.16f, 0.26f),
-                    0.003f,
-                    0.18f
+                ? BonelliMaterialFactory.CreateAnalogMaterial(
+                    BonelliMaterialFactory.GetAgedParchmentTexture(),
+                    new Color(0.32f, 0.27f, 0.21f),
+                    Vector2.one,
+                    0.002f,
+                    0.28f,
+                    0.20f,
+                    140f,
+                    26f,
+                    null,
+                    null,
+                    0.12f
                 )
-                : BonelliMaterialFactory.CreateInkedMaterial(
-                    new Color(0.22f, 0.18f, 0.24f),
-                    0.003f,
-                    0.22f
+                : BonelliMaterialFactory.CreateAnalogMaterial(
+                    BonelliMaterialFactory.GetAgedParchmentTexture(),
+                    new Color(0.24f, 0.19f, 0.17f),
+                    Vector2.one,
+                    0.002f,
+                    0.32f,
+                    0.22f,
+                    140f,
+                    24f,
+                    null,
+                    null,
+                    0.10f
                 );
 
             if (isDeck)

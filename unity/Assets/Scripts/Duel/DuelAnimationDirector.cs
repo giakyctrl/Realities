@@ -125,8 +125,8 @@ namespace Realities.Unity.Duel
             var rings = new List<GameObject>();
             var crystals = new List<GameObject>();
             var beamMat = BonelliMaterialFactory.CreateEmissiveMaterial(
-                new Color(1.0f, 0.78f, 0.24f),
-                2.2f
+                new Color(0.32f, 0.88f, 0.96f),
+                2.0f
             );
             var crystalMat = BonelliMaterialFactory.CreateEmissiveMaterial(universeColor, 2.4f);
             var crystalMesh = ProceduralMeshBuilder.GetCrystalMesh(0.042f, 0.115f);
@@ -380,8 +380,8 @@ namespace Realities.Unity.Duel
             yield return LerpPosition(attacker.transform, windupPos, hitPoint, 0.13f);
 
             var impactColor = isDirect
-                ? new Color(1.0f, 0.32f, 0.18f)
-                : new Color(1.0f, 0.88f, 0.24f);
+                ? new Color(0.88f, 0.24f, 0.22f)
+                : new Color(0.32f, 0.88f, 0.96f);
             var burst = new GameObject("ImpactCrystalBurst");
             burst.transform.position = hitPoint;
             burst.AddComponent<MeshFilter>().sharedMesh = ProceduralMeshBuilder.GetCrystalMesh(
@@ -389,7 +389,7 @@ namespace Realities.Unity.Duel
                 0.24f
             );
             burst.AddComponent<MeshRenderer>().material =
-                BonelliMaterialFactory.CreateEmissiveMaterial(impactColor, 2.6f);
+                BonelliMaterialFactory.CreateEmissiveMaterial(impactColor, 2.3f);
 
             if (_cameraController != null)
             {

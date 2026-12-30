@@ -3,17 +3,17 @@ Shader "Realities/BonelliToon"
     Properties
     {
         _BaseMap ("Base Map", 2D) = "white" {}
-        _BaseColor ("Base Color", Color) = (0.92, 0.89, 0.82, 1)
-        _MidColor ("Midtone Color", Color) = (0.64, 0.61, 0.66, 1)
-        _ShadowColor ("Shadow Color", Color) = (0.17, 0.18, 0.26, 1)
-        _OutlineColor ("Ink Outline Color", Color) = (0.04, 0.04, 0.06, 1)
-        _OutlineWidth ("Ink Outline Width", Range(0, 0.05)) = 0.004
-        _HatchStrength ("Crosshatch Strength", Range(0, 1)) = 0.20
-        _HatchScale ("Crosshatch Scale", Range(1, 30)) = 9.0
-        _RimColor ("Rim Color", Color) = (0.96, 0.88, 0.72, 1)
-        _RimPower ("Rim Power", Range(1, 8)) = 3.2
-        _SpecColor ("Specular Color", Color) = (0.98, 0.90, 0.72, 1)
-        _SpecSmoothness ("Specular Smoothness", Range(0.05, 1)) = 0.35
+        _BaseColor ("Base Color", Color) = (0.72, 0.68, 0.62, 1)
+        _MidColor ("Midtone Color", Color) = (0.34, 0.36, 0.42, 1)
+        _ShadowColor ("Shadow Color", Color) = (0.04, 0.05, 0.08, 1)
+        _OutlineColor ("Ink Outline Color", Color) = (0.02, 0.02, 0.03, 1)
+        _OutlineWidth ("Ink Outline Width", Range(0, 0.05)) = 0.0025
+        _HatchStrength ("Crosshatch Strength", Range(0, 1)) = 0.28
+        _HatchScale ("Crosshatch Scale", Range(1, 30)) = 10.5
+        _RimColor ("Rim Color", Color) = (0.36, 0.78, 0.88, 1)
+        _RimPower ("Rim Power", Range(1, 8)) = 3.6
+        _SpecColor ("Specular Color", Color) = (0.68, 0.78, 0.86, 1)
+        _SpecSmoothness ("Specular Smoothness", Range(0.05, 1)) = 0.20
         [HDR] _EmissionColor ("Emission Color", Color) = (0, 0, 0, 1)
     }
 

@@ -56,9 +56,9 @@ namespace Realities.Unity.Duel
                     5
                 );
             body.AddComponent<MeshRenderer>().material = BonelliMaterialFactory.CreateInkedMaterial(
-                BonelliMaterialFactory.InkBlack,
-                0.0015f,
-                0f
+                new Color(0.08f, 0.06f, 0.05f),
+                0.0012f,
+                0.20f
             );
 
             var faceMesh = ProceduralMeshBuilder.GetRoundedCardFaceMesh(
@@ -187,21 +187,21 @@ namespace Realities.Unity.Duel
                 _metaText.text = def.Race + " · " + def.CardClass + " · P:" + currentWeight;
                 if (currentWeight < baseWeight)
                 {
-                    _metaText.color = new Color(0.45f, 0.96f, 1.0f);
+                    _metaText.color = new Color(0.42f, 0.96f, 0.91f);
                 }
                 else if (currentWeight > baseWeight)
                 {
-                    _metaText.color = new Color(1.0f, 0.62f, 0.44f);
+                    _metaText.color = new Color(0.95f, 0.56f, 0.34f);
                 }
                 else
                 {
-                    _metaText.color = new Color(0.98f, 0.94f, 0.84f);
+                    _metaText.color = new Color(0.91f, 0.85f, 0.72f);
                 }
             }
 
             if (_atkText != null)
             {
-                var str = "ATK " + currentAttack;
+                var str = "ATK: " + currentAttack;
                 _atkText.text = str;
                 if (_atkShadow != null)
                 {
@@ -210,21 +210,21 @@ namespace Realities.Unity.Duel
 
                 if (currentAttack > baseAttack)
                 {
-                    _atkText.color = new Color(0.70f, 1.0f, 0.56f);
+                    _atkText.color = new Color(0.42f, 0.96f, 0.91f);
                 }
                 else if (currentAttack < baseAttack)
                 {
-                    _atkText.color = new Color(1.0f, 0.68f, 0.62f);
+                    _atkText.color = new Color(1.0f, 0.47f, 0.41f);
                 }
                 else
                 {
-                    _atkText.color = Color.white;
+                    _atkText.color = new Color(0.94f, 0.89f, 0.77f);
                 }
             }
 
             if (_defText != null)
             {
-                var str = "DEF " + currentDefense;
+                var str = "DEF: " + currentDefense;
                 _defText.text = str;
                 if (_defShadow != null)
                 {
@@ -233,15 +233,15 @@ namespace Realities.Unity.Duel
 
                 if (currentDefense > baseDefense)
                 {
-                    _defText.color = new Color(0.70f, 1.0f, 0.56f);
+                    _defText.color = new Color(0.42f, 0.96f, 0.91f);
                 }
                 else if (currentDefense < baseDefense)
                 {
-                    _defText.color = new Color(1.0f, 0.68f, 0.62f);
+                    _defText.color = new Color(1.0f, 0.47f, 0.41f);
                 }
                 else
                 {
-                    _defText.color = Color.white;
+                    _defText.color = new Color(0.94f, 0.89f, 0.77f);
                 }
             }
         }
@@ -262,42 +262,42 @@ namespace Realities.Unity.Duel
         private void BuildFaceLabels(CardDefinition def, int requiredCrystals)
         {
             var faceZ = -CardThickness * 0.68f;
-            var titleStr = Truncate(def.Name, 17);
+            var titleStr = Truncate(def.Name, 18);
 
-            // 1. Header: Name (left) + CardType (top-right)
+            // 1. Header: Name (left) + dark circular attribute symbol (top-right)
             _titleShadow = CreateText(
                 "TitleShadow",
-                new Vector3(-0.029f + 0.0011f, 0.1303f - 0.0011f, faceZ + 0.0004f),
+                new Vector3(-0.017f + 0.0011f, 0.1290f - 0.0011f, faceZ + 0.0004f),
                 titleStr,
                 84,
-                0.00115f,
-                new Color(0.04f, 0.04f, 0.06f, 0.92f)
+                0.00112f,
+                new Color(0.03f, 0.02f, 0.02f, 0.96f)
             );
             _titleText = CreateText(
                 "TitleText",
-                new Vector3(-0.029f, 0.1303f, faceZ),
+                new Vector3(-0.017f, 0.1290f, faceZ),
                 titleStr,
                 84,
-                0.00115f,
-                new Color(0.99f, 0.97f, 0.92f)
+                0.00112f,
+                new Color(0.93f, 0.87f, 0.74f)
             );
             _typeBadgeText = CreateText(
                 "TypeBadgeText",
-                new Vector3(0.0718f, 0.1303f, faceZ),
-                def.CardType.ToItalianLabel(),
-                72,
-                0.00095f,
-                new Color(1.0f, 0.96f, 0.84f)
+                new Vector3(0.0765f, 0.1290f, faceZ),
+                Truncate(def.CardType.ToItalianLabel(), 4),
+                62,
+                0.00078f,
+                new Color(0.94f, 0.89f, 0.77f)
             );
 
-            // 2. Summon Cost bar directly below header
+            // 2. Summon Cost bar (LEGO stud row) directly below header
             _costText = CreateText(
                 "CostText",
-                new Vector3(-0.056f, 0.1063f, faceZ),
+                new Vector3(-0.056f, 0.1060f, faceZ),
                 FormatCostLabel(def, requiredCrystals),
-                68,
-                0.00096f,
-                new Color(1.0f, 0.88f, 0.56f)
+                64,
+                0.00090f,
+                new Color(0.90f, 0.76f, 0.48f)
             );
 
             // 3. Description sub-strip (Race · Class · Weight) & wrapped description
@@ -310,7 +310,7 @@ namespace Realities.Unity.Duel
                 metaStr,
                 64,
                 0.00092f,
-                new Color(0.98f, 0.94f, 0.84f)
+                new Color(0.91f, 0.85f, 0.72f)
             );
 
             _descText = CreateText(
@@ -319,44 +319,44 @@ namespace Realities.Unity.Duel
                 WrapText(def.Description, 30, 3),
                 52,
                 0.0009f,
-                new Color(0.10f, 0.10f, 0.14f)
+                new Color(0.09f, 0.06f, 0.04f)
             );
             _descText.fontStyle = FontStyle.Normal;
 
-            // 4. Bottom ATK / DEF shields (or type banner)
+            // 4. Bottom hand-etched ATK: / DEF: stats plaque (or type banner)
             if (def.IsUnit)
             {
                 _atkShadow = CreateText(
                     "AtkShadow",
-                    new Vector3(-0.0511f + 0.0011f, -0.1303f - 0.0011f, faceZ + 0.0004f),
-                    "ATK " + def.Attack,
-                    88,
-                    0.00118f,
-                    new Color(0.05f, 0.04f, 0.05f, 0.95f)
+                    new Vector3(-0.049f + 0.0011f, -0.1292f - 0.0011f, faceZ + 0.0004f),
+                    "ATK: " + def.Attack,
+                    84,
+                    0.00112f,
+                    new Color(0.03f, 0.02f, 0.02f, 0.96f)
                 );
                 _atkText = CreateText(
                     "AtkText",
-                    new Vector3(-0.0511f, -0.1303f, faceZ),
-                    "ATK " + def.Attack,
-                    88,
-                    0.00118f,
-                    Color.white
+                    new Vector3(-0.049f, -0.1292f, faceZ),
+                    "ATK: " + def.Attack,
+                    84,
+                    0.00112f,
+                    new Color(0.94f, 0.89f, 0.77f)
                 );
                 _defShadow = CreateText(
                     "DefShadow",
-                    new Vector3(0.0511f + 0.0011f, -0.1303f - 0.0011f, faceZ + 0.0004f),
-                    "DEF " + def.Defense,
-                    88,
-                    0.00118f,
-                    new Color(0.05f, 0.04f, 0.05f, 0.95f)
+                    new Vector3(0.049f + 0.0011f, -0.1292f - 0.0011f, faceZ + 0.0004f),
+                    "DEF: " + def.Defense,
+                    84,
+                    0.00112f,
+                    new Color(0.03f, 0.02f, 0.02f, 0.96f)
                 );
                 _defText = CreateText(
                     "DefText",
-                    new Vector3(0.0511f, -0.1303f, faceZ),
-                    "DEF " + def.Defense,
-                    88,
-                    0.00118f,
-                    Color.white
+                    new Vector3(0.049f, -0.1292f, faceZ),
+                    "DEF: " + def.Defense,
+                    84,
+                    0.00112f,
+                    new Color(0.94f, 0.89f, 0.77f)
                 );
             }
             else
@@ -367,11 +367,11 @@ namespace Realities.Unity.Duel
                         : (def.CardType == CardType.Trap ? "POSA TRAPPOLA" : "CAMPO CONTINUO");
                 _nonUnitBannerText = CreateText(
                     "NonUnitBannerText",
-                    new Vector3(0f, -0.1303f, faceZ),
+                    new Vector3(0f, -0.1292f, faceZ),
                     banner,
-                    84,
-                    0.00112f,
-                    new Color(0.99f, 0.95f, 0.84f)
+                    82,
+                    0.00108f,
+                    new Color(0.92f, 0.85f, 0.70f)
                 );
             }
         }
@@ -396,10 +396,10 @@ namespace Realities.Unity.Duel
                     : DuelRules.SpeedDuel.GetRequiredTributes(def);
             if (def.TributeValue > 1)
             {
-                return "COSTO " + cost + " · ★VALE " + def.TributeValue;
+                return "STUD " + cost + " · ●VALE " + def.TributeValue;
             }
 
-            return "COSTO " + cost + (cost == 4 ? " (2A+2P)" : "");
+            return "STUD " + cost + (cost == 4 ? " (2A+2P)" : "");
         }
 
         private TextMesh CreateText(

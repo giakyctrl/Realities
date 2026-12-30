@@ -18,6 +18,7 @@ namespace Realities.Unity.Duel
     {
         private Renderer _baseRenderer;
         private Renderer _rimRenderer;
+        private Material _rimMaterial;
         private GameObject _propRoot;
         private TextMesh _labelMesh;
         private TextMesh _comboMesh;
@@ -47,13 +48,19 @@ namespace Realities.Unity.Duel
             var baseGo = new GameObject("TileBase");
             baseGo.transform.SetParent(transform, false);
             baseGo.AddComponent<MeshFilter>().sharedMesh =
-                ProceduralMeshBuilder.GetChamferedTileMesh(tileW, tileD, 0.026f, 0.032f);
+                ProceduralMeshBuilder.GetChamferedTileMesh(tileW, tileD, 0.024f, 0.022f);
             _baseRenderer = baseGo.AddComponent<MeshRenderer>();
-            _baseRenderer.material = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                BonelliMaterialFactory.GetFeltTexture(),
-                new Color(0.54f, 0.50f, 0.46f),
+            _baseRenderer.material = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetVortonStoneTexture(),
+                new Color(0.24f, 0.26f, 0.32f),
                 new Vector2(1.2f, 1.2f),
-                0.003f,
+                0.002f,
+                0.28f,
+                0.22f,
+                140f,
+                26f,
+                null,
+                null,
                 0.18f
             );
 
@@ -64,27 +71,59 @@ namespace Realities.Unity.Duel
                 ProceduralMeshBuilder.GetChamferedTileMesh(
                     tileW + 0.032f,
                     tileD + 0.032f,
-                    0.017f,
-                    0.038f
+                    0.016f,
+                    0.028f
                 );
             _rimRenderer = rimGo.AddComponent<MeshRenderer>();
-            _rimRenderer.material = BonelliMaterialFactory.CreateInkedMaterial(
-                new Color(0.16f, 0.14f, 0.12f),
-                0.003f,
-                0.12f
+            _rimMaterial = BonelliMaterialFactory.CreateInkedMaterial(
+                new Color(0.11f, 0.12f, 0.16f),
+                0.002f,
+                0.20f,
+                null,
+                0.35f
             );
+            _rimRenderer.material = _rimMaterial;
+
+            // 4 tiny corner LEGO studs framing the dark stone socket plate
+            var studMesh = ProceduralMeshBuilder.GetLegoStudMesh(0.010f, 0.008f, 10);
+            var studMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetLegoBrickTexture(),
+                new Color(0.32f, 0.35f, 0.42f),
+                Vector2.one,
+                0.001f,
+                0.24f,
+                0.20f,
+                140f,
+                24f,
+                null,
+                null,
+                0.30f
+            );
+            float[] sx = { -tileW * 0.43f, tileW * 0.43f };
+            float[] sz = { -tileD * 0.43f, tileD * 0.43f };
+            for (var ix = 0; ix < sx.Length; ix++)
+            {
+                for (var iz = 0; iz < sz.Length; iz++)
+                {
+                    var stud = new GameObject("TileCornerStud_" + ix + "_" + iz);
+                    stud.transform.SetParent(transform, false);
+                    stud.transform.localPosition = new Vector3(sx[ix], 0.014f, sz[iz]);
+                    stud.AddComponent<MeshFilter>().sharedMesh = studMesh;
+                    stud.AddComponent<MeshRenderer>().material = studMat;
+                }
+            }
 
             var labelGo = new GameObject("TileLabel");
             labelGo.transform.SetParent(transform, false);
-            labelGo.transform.localPosition = new Vector3(0f, 0.018f, -tileD * 0.415f);
+            labelGo.transform.localPosition = new Vector3(0f, 0.017f, -tileD * 0.415f);
             labelGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             _labelMesh = labelGo.AddComponent<TextMesh>();
             _labelMesh.text = label;
             _labelMesh.fontSize = 80;
-            _labelMesh.characterSize = 0.0028f;
+            _labelMesh.characterSize = 0.0026f;
             _labelMesh.anchor = TextAnchor.MiddleCenter;
             _labelMesh.alignment = TextAlignment.Center;
-            _labelMesh.color = new Color(0.96f, 0.92f, 0.82f, 0.94f);
+            _labelMesh.color = new Color(0.76f, 0.72f, 0.62f, 0.88f);
 
             var comboGo = new GameObject("ComboBadge");
             comboGo.transform.SetParent(transform, false);
@@ -96,7 +135,7 @@ namespace Realities.Unity.Duel
             _comboMesh.characterSize = 0.0026f;
             _comboMesh.anchor = TextAnchor.MiddleCenter;
             _comboMesh.alignment = TextAlignment.Center;
-            _comboMesh.color = new Color(1.0f, 0.88f, 0.30f);
+            _comboMesh.color = new Color(0.40f, 0.90f, 0.96f);
 
             var col = gameObject.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, 0.024f, 0f);
@@ -132,20 +171,24 @@ namespace Realities.Unity.Duel
 
             _currentUniverseId = normalized;
             var color = string.IsNullOrEmpty(normalized)
-                ? new Color(0.26f, 0.23f, 0.21f)
+                ? new Color(0.20f, 0.22f, 0.28f)
                 : BonelliMaterialFactory.GetUniverseColor(normalized);
 
             var baseColor = string.IsNullOrEmpty(normalized)
                 ? color
-                : Color.Lerp(color, new Color(0.16f, 0.17f, 0.22f), 0.26f);
-            _baseRenderer.material = BonelliMaterialFactory.CreateTexturedInkedMaterial(
-                BonelliMaterialFactory.GetPlasterTexture(),
+                : Color.Lerp(color, new Color(0.09f, 0.10f, 0.14f), 0.56f);
+            _baseRenderer.material = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetVortonStoneTexture(),
                 baseColor,
                 new Vector2(1.4f, 1.4f),
-                0.003f,
-                0.18f,
-                string.IsNullOrEmpty(normalized) ? (Color?)null : color * 0.14f,
-                0.42f
+                0.002f,
+                0.28f,
+                0.22f,
+                140f,
+                26f,
+                null,
+                string.IsNullOrEmpty(normalized) ? (Color?)null : color * 0.18f,
+                0.26f
             );
 
             RebuildBiomeProps(normalized, color);
@@ -261,7 +304,7 @@ namespace Realities.Unity.Duel
 
         private void ApplyHighlightVisual()
         {
-            if (_rimRenderer == null)
+            if (_rimRenderer == null || _rimMaterial == null)
             {
                 return;
             }
@@ -272,36 +315,41 @@ namespace Realities.Unity.Duel
             switch (_highlight)
             {
                 case TileHighlightState.TributeSelected:
-                    rimColor = new Color(1.0f, 0.26f, 0.20f);
-                    emission = 1.45f;
+                    rimColor = new Color(0.88f, 0.24f, 0.22f);
+                    emission = 1.35f;
                     break;
                 case TileHighlightState.FieldSelected:
-                    rimColor = new Color(0.28f, 0.90f, 1.0f);
+                    rimColor = new Color(0.32f, 0.88f, 0.96f);
                     emission = 1.05f;
                     break;
                 case TileHighlightState.ValidTarget:
-                    rimColor = new Color(0.32f, 0.96f, 0.58f);
-                    emission = 0.90f;
+                    rimColor = new Color(0.42f, 0.94f, 0.86f);
+                    emission = 0.88f;
                     break;
                 case TileHighlightState.Hover:
-                    rimColor = new Color(1.0f, 0.86f, 0.32f);
+                    rimColor = new Color(0.92f, 0.64f, 0.24f);
                     emission = 0.72f;
                     break;
                 default:
                     rimColor = string.IsNullOrEmpty(_currentUniverseId)
-                        ? new Color(0.16f, 0.14f, 0.12f)
+                        ? new Color(0.11f, 0.12f, 0.16f)
                         : BonelliMaterialFactory.GetUniverseColor(_currentUniverseId);
-                    emission = string.IsNullOrEmpty(_currentUniverseId) ? 0f : 0.20f;
+                    emission = string.IsNullOrEmpty(_currentUniverseId) ? 0f : 0.26f;
                     break;
             }
 
-            _rimRenderer.material = BonelliMaterialFactory.CreateInkedMaterial(
-                rimColor,
-                0.003f,
-                0.08f,
-                emission > 0f ? rimColor * emission : (Color?)null,
-                0.55f
-            );
+            if (_rimMaterial.HasProperty("_BaseColor"))
+            {
+                _rimMaterial.SetColor("_BaseColor", rimColor);
+            }
+
+            if (_rimMaterial.HasProperty("_EmissionColor"))
+            {
+                _rimMaterial.SetColor(
+                    "_EmissionColor",
+                    emission > 0f ? rimColor * emission : Color.black
+                );
+            }
         }
 
         private void RebuildBiomeProps(string universeId, Color color)
@@ -321,50 +369,58 @@ namespace Realities.Unity.Duel
             _propRoot.transform.SetParent(transform, false);
             _propRoot.transform.localScale = Vector3.one * 0.84f;
 
+            var brickMesh = ProceduralMeshBuilder.GetLegoBrickMesh(2, 1, 2.5f, 0.022f);
+            var studMesh = ProceduralMeshBuilder.GetLegoStudMesh(0.012f, 0.008f, 10);
             var crystalMesh = ProceduralMeshBuilder.GetCrystalMesh(0.018f, 0.068f);
+            var darkBrickMat = BonelliMaterialFactory.CreateAnalogMaterial(
+                BonelliMaterialFactory.GetLegoBrickTexture(),
+                new Color(0.24f, 0.26f, 0.34f),
+                Vector2.one,
+                0.002f,
+                0.28f,
+                0.22f,
+                140f,
+                24f,
+                null,
+                null,
+                0.28f
+            );
 
             if (universeId == "vanguard_prime")
             {
-                var pylonMat = BonelliMaterialFactory.CreateInkedMaterial(
-                    new Color(0.84f, 0.90f, 0.98f),
-                    0.003f,
-                    0.10f,
-                    null,
-                    0.75f
-                );
-                var glowMat = BonelliMaterialFactory.CreateEmissiveMaterial(color, 2.2f);
+                var glowMat = BonelliMaterialFactory.CreateTranslucentStudMaterial(color, 1.9f);
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetChamferedTileMesh(0.028f, 0.028f, 0.078f, 0.008f),
+                    brickMesh,
                     _propRoot.transform,
-                    new Vector3(-0.132f, 0.044f, 0.145f),
+                    new Vector3(-0.128f, 0.032f, 0.142f),
                     Quaternion.identity,
-                    pylonMat
+                    darkBrickMat
                 );
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetChamferedTileMesh(0.028f, 0.028f, 0.078f, 0.008f),
+                    brickMesh,
                     _propRoot.transform,
-                    new Vector3(0.132f, 0.044f, 0.145f),
+                    new Vector3(0.128f, 0.032f, 0.142f),
                     Quaternion.identity,
-                    pylonMat
+                    darkBrickMat
                 );
                 CreateMeshProp(
-                    crystalMesh,
+                    studMesh,
                     _propRoot.transform,
-                    new Vector3(-0.132f, 0.108f, 0.145f),
+                    new Vector3(-0.128f, 0.056f, 0.142f),
                     Quaternion.identity,
                     glowMat
                 );
                 CreateMeshProp(
-                    crystalMesh,
+                    studMesh,
                     _propRoot.transform,
-                    new Vector3(0.132f, 0.108f, 0.145f),
+                    new Vector3(0.128f, 0.056f, 0.142f),
                     Quaternion.identity,
                     glowMat
                 );
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetChamferedTileMesh(0.24f, 0.014f, 0.006f, 0.005f),
+                    ProceduralMeshBuilder.GetChamferedTileMesh(0.22f, 0.014f, 0.006f, 0.004f),
                     _propRoot.transform,
-                    new Vector3(0f, 0.016f, 0.150f),
+                    new Vector3(0f, 0.016f, 0.148f),
                     Quaternion.identity,
                     glowMat
                 );
@@ -372,124 +428,90 @@ namespace Realities.Unity.Duel
             }
             else if (universeId == "noir_citadel")
             {
-                var slateMat = BonelliMaterialFactory.CreateInkedMaterial(
-                    new Color(0.18f, 0.20f, 0.26f),
-                    0.003f,
-                    0.26f,
-                    null,
-                    0.28f
+                var violetGlow = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+                    new Color(0.62f, 0.36f, 0.96f),
+                    2.0f
                 );
-                var lampGlow = BonelliMaterialFactory.CreateEmissiveMaterial(
-                    new Color(1.0f, 0.85f, 0.45f),
-                    2.4f
-                );
-                var haloMat = BonelliMaterialFactory.CreateTranslucentBeamMaterial(
-                    new Color(1.0f, 0.86f, 0.50f, 0.22f)
-                );
-                var post = CreateMeshProp(
-                    ProceduralMeshBuilder.GetCandlestickMesh(),
-                    _propRoot.transform,
-                    new Vector3(-0.128f, 0.014f, 0.138f),
-                    Quaternion.identity,
-                    slateMat
-                );
-                post.transform.localScale = new Vector3(0.45f, 0.55f, 0.45f);
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetCrystalMesh(0.018f, 0.036f),
+                    ProceduralMeshBuilder.GetLegoBrickMesh(2, 2, 4.0f, 0.020f),
                     _propRoot.transform,
-                    new Vector3(-0.128f, 0.136f, 0.138f),
+                    new Vector3(-0.124f, 0.044f, 0.138f),
                     Quaternion.identity,
-                    lampGlow
+                    darkBrickMat
                 );
-                var halo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                halo.name = "LampHalo";
-                halo.transform.SetParent(_propRoot.transform, false);
-                halo.transform.localPosition = new Vector3(-0.128f, 0.136f, 0.138f);
-                halo.transform.localScale = Vector3.one * 0.072f;
-                halo.GetComponent<Renderer>().material = haloMat;
-                Object.Destroy(halo.GetComponent<Collider>());
-
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.056f, 0.072f, 0.042f, 0.012f),
+                    studMesh,
                     _propRoot.transform,
-                    new Vector3(0.122f, 0.044f, 0.142f),
+                    new Vector3(-0.124f, 0.088f, 0.138f),
                     Quaternion.identity,
-                    slateMat
+                    violetGlow
                 );
-                CreateBiomeParticles(_propRoot.transform, new Color(0.75f, 0.84f, 1.0f), 4f);
+                CreateMeshProp(
+                    brickMesh,
+                    _propRoot.transform,
+                    new Vector3(0.122f, 0.032f, 0.142f),
+                    Quaternion.Euler(0f, 90f, 0f),
+                    darkBrickMat
+                );
+                CreateBiomeParticles(_propRoot.transform, new Color(0.58f, 0.38f, 0.92f), 4f);
             }
             else if (universeId == "toon_rift")
             {
-                var goldMat = BonelliMaterialFactory.CreateInkedMaterial(
-                    color,
-                    0.003f,
-                    0.08f,
-                    null,
-                    0.68f
-                );
-                var emeraldGlow = BonelliMaterialFactory.CreateEmissiveMaterial(
-                    new Color(0.28f, 0.96f, 0.60f),
-                    2.1f
+                var amberGlow = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+                    new Color(0.96f, 0.64f, 0.22f),
+                    2.0f
                 );
                 CreateMeshProp(
                     crystalMesh,
                     _propRoot.transform,
-                    new Vector3(-0.124f, 0.056f, 0.140f),
+                    new Vector3(-0.124f, 0.052f, 0.140f),
                     Quaternion.Euler(14f, 22f, -12f),
-                    emeraldGlow
+                    amberGlow
                 );
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetCrystalMesh(0.022f, 0.052f),
+                    brickMesh,
                     _propRoot.transform,
-                    new Vector3(0.126f, 0.052f, 0.138f),
-                    Quaternion.Euler(-12f, -20f, 16f),
-                    goldMat
+                    new Vector3(0.122f, 0.030f, 0.138f),
+                    Quaternion.Euler(0f, -20f, 0f),
+                    darkBrickMat
                 );
-                var portal = CreateMeshProp(
-                    ProceduralMeshBuilder.GetCrystalMesh(0.042f, 0.016f),
+                CreateMeshProp(
+                    studMesh,
                     _propRoot.transform,
-                    new Vector3(0f, 0.022f, 0.146f),
-                    Quaternion.Euler(90f, 0f, 0f),
-                    emeraldGlow
+                    new Vector3(0.122f, 0.056f, 0.138f),
+                    Quaternion.identity,
+                    amberGlow
                 );
-                portal.transform.localScale = new Vector3(1.5f, 0.45f, 1.5f);
-                CreateBiomeParticles(_propRoot.transform, new Color(0.98f, 0.82f, 0.24f), 6f);
+                CreateBiomeParticles(_propRoot.transform, new Color(0.96f, 0.68f, 0.24f), 5f);
             }
             else if (universeId == "abyssal_forge")
             {
-                var obsidianMat = BonelliMaterialFactory.CreateInkedMaterial(
-                    new Color(0.14f, 0.10f, 0.12f),
-                    0.003f,
-                    0.28f,
-                    null,
-                    0.62f
-                );
-                var lavaMat = BonelliMaterialFactory.CreateEmissiveMaterial(
-                    new Color(1.0f, 0.34f, 0.10f),
-                    2.5f
+                var crimsonGlow = BonelliMaterialFactory.CreateTranslucentStudMaterial(
+                    new Color(0.84f, 0.22f, 0.20f),
+                    2.1f
                 );
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetCrystalMesh(0.026f, 0.128f),
+                    ProceduralMeshBuilder.GetCrystalMesh(0.024f, 0.118f),
                     _propRoot.transform,
-                    new Vector3(-0.130f, 0.058f, 0.136f),
+                    new Vector3(-0.128f, 0.054f, 0.136f),
                     Quaternion.Euler(-12f, 20f, 12f),
-                    obsidianMat
+                    darkBrickMat
                 );
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetCrystalMesh(0.024f, 0.104f),
+                    ProceduralMeshBuilder.GetCrystalMesh(0.022f, 0.098f),
                     _propRoot.transform,
-                    new Vector3(0.130f, 0.050f, 0.136f),
+                    new Vector3(0.128f, 0.048f, 0.136f),
                     Quaternion.Euler(-8f, -25f, -14f),
-                    obsidianMat
+                    darkBrickMat
                 );
                 CreateMeshProp(
-                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.21f, 0.009f, 0.022f, 0.005f),
+                    ProceduralMeshBuilder.GetBeveledBoxMesh(0.20f, 0.008f, 0.020f, 0.004f),
                     _propRoot.transform,
                     new Vector3(0f, 0.017f, 0.146f),
                     Quaternion.identity,
-                    lavaMat
+                    crimsonGlow
                 );
-                CreateBiomeParticles(_propRoot.transform, new Color(1.0f, 0.44f, 0.16f), 6f);
+                CreateBiomeParticles(_propRoot.transform, new Color(0.92f, 0.30f, 0.20f), 5f);
             }
         }
 
